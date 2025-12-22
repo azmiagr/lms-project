@@ -12,8 +12,10 @@ import (
 )
 
 type Interface interface {
-	CreateJWTToken(userID uuid.UUID, roleName string) (string, error)
-	ValidateToken(tokenString string) (uuid.UUID, error)
+	CreateJWTToken(userID uuid.UUID, roleName string, userType string) (string, error)
+	ValidateToken(tokenString string) (uuid.UUID, string, error)
+	CreateRegistrationSessionToken(email string, verified bool) (string, error)
+	ValidateRegistrationSessionToken(tokenString string) (*RegistrationClaims, error)
 }
 
 type jsonWebToken struct {
@@ -21,9 +23,16 @@ type jsonWebToken struct {
 	ExpiredTime time.Duration
 }
 
+type RegistrationClaims struct {
+	Email    string `json:"email"`
+	Verified bool   `json:"verified"`
+	jwt.RegisteredClaims
+}
+
 type Claims struct {
 	UserID   uuid.UUID
 	RoleName string
+	UserType string
 	jwt.RegisteredClaims
 }
 
@@ -40,10 +49,11 @@ func Init() Interface {
 	}
 }
 
-func (j *jsonWebToken) CreateJWTToken(userID uuid.UUID, roleName string) (string, error) {
+func (j *jsonWebToken) CreateJWTToken(userID uuid.UUID, roleName string, userType string) (string, error) {
 	claims := &Claims{
 		UserID:   userID,
 		RoleName: roleName,
+		UserType: userType,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(j.ExpiredTime)),
 		},
@@ -58,7 +68,7 @@ func (j *jsonWebToken) CreateJWTToken(userID uuid.UUID, roleName string) (string
 	return tokenString, nil
 }
 
-func (j *jsonWebToken) ValidateToken(tokenString string) (uuid.UUID, error) {
+func (j *jsonWebToken) ValidateToken(tokenString string) (uuid.UUID, string, error) {
 	var (
 		claim  Claims
 		userID uuid.UUID
@@ -69,13 +79,45 @@ func (j *jsonWebToken) ValidateToken(tokenString string) (uuid.UUID, error) {
 	})
 
 	if err != nil {
-		return userID, err
+		return userID, "", err
 	}
 
 	if !token.Valid {
-		return userID, errors.New("token is not valid")
+		return userID, "", errors.New("token is not valid")
 	}
 
 	userID = claim.UserID
-	return userID, nil
+	return userID, claim.UserType, nil
+}
+
+func (j *jsonWebToken) CreateRegistrationSessionToken(email string, verified bool) (string, error) {
+	claims := &RegistrationClaims{
+		Email:    email,
+		Verified: verified,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(15 * time.Minute)), // 15 min expiry
+		},
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+
+	tokenString, err := token.SignedString([]byte(j.SecretKey))
+	if err != nil {
+		return "", err
+	}
+
+	return tokenString, nil
+}
+
+func (j *jsonWebToken) ValidateRegistrationSessionToken(tokenString string) (*RegistrationClaims, error) {
+	var claims RegistrationClaims
+	token, err := jwt.ParseWithClaims(tokenString, &claims, func(t *jwt.Token) (interface{}, error) {
+		return []byte(j.SecretKey), nil
+	})
+
+	if err != nil || !token.Valid {
+		return nil, errors.New("invalid session token")
+	}
+
+	return &claims, nil
 }
