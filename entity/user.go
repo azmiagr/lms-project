@@ -1,6 +1,10 @@
 package entity
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 type User struct {
 	UserID    uuid.UUID `json:"user_id" gorm:"type:varchar(36);primaryKey"`
@@ -9,6 +13,9 @@ type User struct {
 	LastName  string    `json:"last_name" gorm:"type:varchar(100);not null"`
 	Email     string    `json:"email" gorm:"type:varchar(100);not null;unique"`
 	Password  string    `json:"password" gorm:"type:varchar(80);not null"`
+	Status    string    `json:"status" gorm:"type:enum('active','inactive');default:'inactive'"`
+	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
 
 	OtpCodes []OtpCode `json:"otp_codes" gorm:"foreignKey:UserID"`
 }
