@@ -51,7 +51,7 @@ func (r *UserRepository) GetOrganizerRoleByName(tx *gorm.DB, roleName string) (*
 }
 
 func (r *UserRepository) UpdateUser(tx *gorm.DB, user *entity.User) error {
-	err := tx.Updates(&user).Error
+	err := tx.Save(&user).Error
 	if err != nil {
 		return err
 	}
