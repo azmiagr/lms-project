@@ -45,11 +45,13 @@ type VerifyOTPResponse struct {
 }
 
 type ELearningCompleteRequest struct {
-	FirstName string `json:"first_name" binding:"required"`
-	LastName  string `json:"last_name" binding:"required"`
-	Password  string `json:"password" binding:"required,min=8"`
-	School    string `json:"school" binding:"required"`
-	City      string `json:"city" binding:"required"`
+	FirstName       string    `json:"first_name" binding:"required"`
+	LastName        string    `json:"last_name" binding:"required"`
+	Password        string    `json:"password" binding:"required,min=8"`
+	ConfirmPassword string    `json:"confirm_password" binding:"required"`
+	SchoolName      string    `json:"school_name" binding:"required"`
+	CityID          uuid.UUID `json:"city_id" binding:"required"`
+	Year            int       `json:"year" binding:"required"`
 }
 
 type UserCompleteRequest struct {
