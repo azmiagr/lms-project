@@ -11,6 +11,7 @@ type IELearningUserRepository interface {
 	CreateELearningUser(tx *gorm.DB, user *entity.ELearningUser) error
 	GetELearningUser(tx *gorm.DB, param model.UserParam) (*entity.ELearningUser, error)
 	GetELearningRoleByName(tx *gorm.DB, roleName string) (*entity.ELearningRole, error)
+	UpdateELearningUser(tx *gorm.DB, user *entity.ELearningUser) error
 }
 
 type ELearningUserRepository struct {
@@ -24,7 +25,7 @@ func NewELearningUserRepository(db *gorm.DB) IELearningUserRepository {
 }
 
 func (r *ELearningUserRepository) CreateELearningUser(tx *gorm.DB, user *entity.ELearningUser) error {
-	err := r.db.Create(user).Error
+	err := tx.Create(user).Error
 	if err != nil {
 		return err
 	}
@@ -47,4 +48,12 @@ func (r *ELearningUserRepository) GetELearningRoleByName(tx *gorm.DB, roleName s
 		return nil, err
 	}
 	return &role, nil
+}
+
+func (r *ELearningUserRepository) UpdateELearningUser(tx *gorm.DB, user *entity.ELearningUser) error {
+	err := tx.Save(user).Error
+	if err != nil {
+		return err
+	}
+	return nil
 }
