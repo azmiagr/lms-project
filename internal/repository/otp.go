@@ -14,6 +14,7 @@ type IOtpRepository interface {
 	UpdateOtp(tx *gorm.DB, otp *entity.OtpCode) error
 	DeleteOtp(tx *gorm.DB, otp *entity.OtpCode) error
 	DeleteOtpByUserID(tx *gorm.DB, userID uuid.UUID) error
+	DeleteOtpByELearningUserID(tx *gorm.DB, elearningUserID uuid.UUID) error
 }
 
 type OtpRepository struct {
@@ -65,6 +66,15 @@ func (o *OtpRepository) DeleteOtp(tx *gorm.DB, otp *entity.OtpCode) error {
 
 func (o *OtpRepository) DeleteOtpByUserID(tx *gorm.DB, userID uuid.UUID) error {
 	err := tx.Debug().Where("user_id = ?", userID).Delete(&entity.OtpCode{}).Error
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (o *OtpRepository) DeleteOtpByELearningUserID(tx *gorm.DB, elearningUserID uuid.UUID) error {
+	err := tx.Debug().Where("elearning_user_id = ?", elearningUserID).Delete(&entity.OtpCode{}).Error
 	if err != nil {
 		return err
 	}

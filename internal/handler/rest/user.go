@@ -27,6 +27,10 @@ func (r *Rest) RegisterSendOTP(c *gin.Context) {
 
 func (r *Rest) RegisterVerifyOTP(c *gin.Context) {
 	sessionToken := c.GetHeader("X-Session-Token")
+	if sessionToken == "" {
+		response.Error(c, http.StatusUnauthorized, "session token is required", nil)
+		return
+	}
 
 	var param model.VerifyOTPRequest
 	err := c.ShouldBindJSON(&param)
@@ -46,6 +50,10 @@ func (r *Rest) RegisterVerifyOTP(c *gin.Context) {
 
 func (r *Rest) RegisterComplete(c *gin.Context) {
 	sessionToken := c.GetHeader("X-Session-Token")
+	if sessionToken == "" {
+		response.Error(c, http.StatusUnauthorized, "session token is required", nil)
+		return
+	}
 
 	var param model.UserCompleteRequest
 	err := c.ShouldBindJSON(&param)

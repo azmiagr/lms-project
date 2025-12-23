@@ -23,10 +23,20 @@ func NewRest(service *service.Service) *Rest {
 func (r *Rest) MountEndpoint() {
 	baseURL := r.router.Group("/api/v1")
 
+	province := baseURL.Group("/province")
+	province.GET("/all", r.GetAllProvince)
+
+	city := baseURL.Group("/city")
+	city.GET("/all", r.GetAllCity)
+	city.GET("/:province_id", r.GetCityByProvinceID)
+
 	auth := baseURL.Group("/auth")
 	auth.POST("/register-user/otp", r.RegisterSendOTP)
 	auth.POST("/register-user/verify-otp", r.RegisterVerifyOTP)
 	auth.POST("/register-user/complete", r.RegisterComplete)
+	auth.POST("/register-elearning/otp", r.RegisterElearningSendOTP)
+	auth.POST("/register-elearning/verify-otp", r.RegisterElearningVerifyOTP)
+	auth.POST("/register-elearning/complete", r.RegisterElearningUserComplete)
 
 }
 
