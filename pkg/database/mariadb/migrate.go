@@ -19,11 +19,13 @@ func Migrate(db *gorm.DB) error {
 		&entity.Team{},
 		&entity.TeamMember{},
 		&entity.Course{},
+		&entity.Exam{},
 		&entity.Topic{},
 		&entity.Content{},
 		&entity.Question{},
 		&entity.Option{},
 		&entity.QuizAttempts{},
+		&entity.ExamAttempt{},
 		&entity.QuizAnswer{},
 		&entity.ContentProgress{},
 	)
