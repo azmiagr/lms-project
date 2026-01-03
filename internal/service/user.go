@@ -20,6 +20,7 @@ type IUserService interface {
 	RegisterSendOTP(param *model.SendOTPRequest) (*model.SendOTPResponse, error)
 	RegisterVerifyOTP(sessionToken string, param *model.VerifyOTPRequest) (*model.VerifyOTPResponse, error)
 	RegisterComplete(sessionToken string, param *model.UserCompleteRequest) (*model.AuthResponse, error)
+	GetUser(param model.UserParam) (*entity.User, error)
 }
 
 type UserService struct {
@@ -89,10 +90,10 @@ func (s *UserService) RegisterSendOTP(param *model.SendOTPRequest) (*model.SendO
 		return nil, apperrors.InternalServer("failed to create otp")
 	}
 
-	// err = mail.SendEmail(param.Email, "Your OTP Code: ", code)
-	// if err != nil {
-	// 	return nil, apperrors.InternalServer("failed to send email")
-	// }
+	err = mail.SendEmail(param.Email, "Your OTP Code: ", code)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to send email")
+	}
 
 	sessionToken, err := s.jwt.CreateRegistrationSessionToken(param.Email, false)
 	if err != nil {
@@ -221,4 +222,8 @@ func (s *UserService) RegisterComplete(sessionToken string, param *model.UserCom
 		UserType: "user",
 	}, nil
 
+}
+
+func (u *UserService) GetUser(param model.UserParam) (*entity.User, error) {
+	return u.userRepo.GetUser(u.db, param)
 }
