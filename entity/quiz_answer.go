@@ -8,7 +8,7 @@ import (
 
 type QuizAnswer struct {
 	AnswerID         uuid.UUID `json:"answer_id" gorm:"type:varchar(36);primaryKey"`
-	AttemptID        uuid.UUID `json:"attempt_id" gorm:"type:varchar(36);index"`
+	AttemptID        uuid.UUID `json:"attempt_id" gorm:"type:varchar(36);index;not null"`
 	QuestionID       uuid.UUID `json:"question_id" gorm:"type:varchar(36);index"`
 	SelectedOptionID uuid.UUID `json:"selected_option_id" gorm:"type:varchar(36)"`
 	SelectedOptions  *string   `json:"selected_options" gorm:"type:text"`
