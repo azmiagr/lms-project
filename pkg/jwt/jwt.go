@@ -5,8 +5,10 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"stuudi/entity"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )
@@ -16,6 +18,7 @@ type Interface interface {
 	ValidateToken(tokenString string) (uuid.UUID, string, error)
 	CreateRegistrationSessionToken(email string, verified bool) (string, error)
 	ValidateRegistrationSessionToken(tokenString string) (*RegistrationClaims, error)
+	GetLoginUser(c *gin.Context) (*entity.User, error)
 }
 
 type jsonWebToken struct {
@@ -120,4 +123,13 @@ func (j *jsonWebToken) ValidateRegistrationSessionToken(tokenString string) (*Re
 	}
 
 	return &claims, nil
+}
+
+func (j *jsonWebToken) GetLoginUser(c *gin.Context) (*entity.User, error) {
+	user, ok := c.Get("user")
+	if !ok {
+		return &entity.User{}, errors.New("failed to get user login")
+	}
+
+	return user.(*entity.User), nil
 }
