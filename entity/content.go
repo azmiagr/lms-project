@@ -1,0 +1,18 @@
+package entity
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type Content struct {
+	ContentID   uuid.UUID `json:"content_id" gorm:"type:varchar(36);primaryKey"`
+	TopicID     uuid.UUID `json:"topic_id" gorm:"type:varchar(36);index"`
+	Title       string    `json:"title" gorm:"type:varchar(255);not null"`
+	Type        string    `json:"type" gorm:"type:enum('quiz', 'materi');not null"`
+	Description string    `json:"description" gorm:"type:text;not null"`
+	Sequence    int       `json:"sequence" gorm:"type:int;not null"`
+	CreatedAt   time.Time `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt   time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+}

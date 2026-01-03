@@ -1,0 +1,21 @@
+package entity
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type Question struct {
+	QuestionID   uuid.UUID `json:"question_id" gorm:"type:varchar(36);primaryKey"`
+	ContentID    uuid.UUID `json:"content_id" gorm:"type:varchar(36);index"`
+	QuestionText string    `json:"question_text" gorm:"type:text;not null"`
+	QuestionType string    `json:"question_type" gorm:"type:enum('single','multiple', 'matching');not null"`
+	ImageURL     *string   `json:"image_url" gorm:"type:varchar(255)"`
+	Sequence     int       `json:"sequence" gorm:"type:int;not null"`
+	CreatedAt    time.Time `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt    time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+
+	Options []Option     `json:"options" gorm:"foreignKey:QuestionID;constraint:onDelete:CASCADE"`
+	Answers []QuizAnswer `json:"answers" gorm:"foreignKey:QuestionID;constraint:onDelete:CASCADE"`
+}
