@@ -92,11 +92,10 @@ func (s *ELearningUserService) RegisterElearningSendOTP(param *model.SendOTPRequ
 		return nil, apperrors.InternalServer("failed to create otp")
 	}
 
-	// Temporarily disabled for testing
-	// err = mail.SendEmail(param.Email, "Your OTP Code: ", code)
-	// if err != nil {
-	// 	return nil, apperrors.InternalServer("failed to send email")
-	// }
+	err = mail.SendEmail(param.Email, "Your OTP Code: ", code)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to send email")
+	}
 
 	sessionToken, err := s.jwt.CreateRegistrationSessionToken(param.Email, false)
 	if err != nil {
