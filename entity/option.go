@@ -15,4 +15,6 @@ type Option struct {
 	Sequence     int        `json:"sequence" gorm:"type:int;not null"`
 	CreatedAt    time.Time  `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt    time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
+
+	QuizAnswers []QuizAnswer `json:"quiz_answers" gorm:"foreignKey:SelectedOptionID;references:OptionID;constraint:onDelete:CASCADE"`
 }

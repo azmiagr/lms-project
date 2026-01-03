@@ -15,4 +15,6 @@ type Content struct {
 	Sequence    int       `json:"sequence" gorm:"type:int;not null"`
 	CreatedAt   time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt   time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+
+	Questions []Question `json:"questions" gorm:"foreignKey:ContentID;constraint:onDelete:CASCADE"`
 }
