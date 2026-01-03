@@ -10,14 +10,22 @@ func Migrate(db *gorm.DB) error {
 	err := db.AutoMigrate(
 		&entity.ELearningRole{},
 		&entity.OrganizerRole{},
-		&entity.School{},
 		&entity.Province{},
+		&entity.School{},
 		&entity.City{},
 		&entity.User{},
 		&entity.ELearningUser{},
 		&entity.OtpCode{},
 		&entity.Team{},
 		&entity.TeamMember{},
+		&entity.Course{},
+		&entity.Topic{},
+		&entity.Content{},
+		&entity.Question{},
+		&entity.Option{},
+		&entity.QuizAttempts{},
+		&entity.QuizAnswer{},
+		&entity.ContentProgress{},
 	)
 
 	if err != nil {
