@@ -21,6 +21,7 @@ type ELearningUser struct {
 
 	Team              Team              `json:"team" gorm:"foreignKey:ElearningUserID"`
 	QuizAttempts      []QuizAttempts    `json:"quiz_attempts" gorm:"foreignKey:ElearningUserID"`
+	ExamAttempts      []ExamAttempt     `json:"exam_attempts" gorm:"foreignKey:ElearningUserID"`
 	ContentProgresses []ContentProgress `json:"content_progresses" gorm:"foreignKey:ElearningUserID"`
 	OtpCodes          []OtpCode         `json:"otp_codes" gorm:"foreignKey:ElearningUserID"`
 	EnrolledCourses   []Course          `gorm:"many2many:course_enrollment;foreignKey:ElearningUserID;joinForeignKey:ElearningUserID;References:CourseID;joinReferences:CourseID"`
