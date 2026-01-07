@@ -11,6 +11,7 @@ type Service struct {
 	ELearningUser IELearningUserService
 	Province      IProvinceService
 	City          ICityService
+	Team          ITeamService
 }
 
 func NewService(repo *repository.Repository, bcrypt bcrypt.Interface, jwt jwt.Interface) *Service {
@@ -19,5 +20,6 @@ func NewService(repo *repository.Repository, bcrypt bcrypt.Interface, jwt jwt.In
 		ELearningUser: NewELearningUserService(repo.ELearningUser, repo.Otp, bcrypt, jwt, repo.School),
 		Province:      NewProvinceService(repo.Province),
 		City:          NewCityService(repo.City),
+		Team:          NewTeamService(repo.ELearningUser, repo.Team, repo.TeamMember, repo.School),
 	}
 }

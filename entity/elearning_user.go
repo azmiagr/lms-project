@@ -7,17 +7,18 @@ import (
 )
 
 type ELearningUser struct {
-	ElearningUserID uuid.UUID `json:"elearning_user_id" gorm:"type:varchar(36);primaryKey"`
-	RoleID          uuid.UUID `json:"role_id" gorm:"type:varchar(36);not null"`
-	SchoolID        uuid.UUID `json:"school_id" gorm:"type:varchar(36);"`
-	CityID          uuid.UUID `json:"city_id" gorm:"type:varchar(36);"`
-	FirstName       string    `json:"first_name" gorm:"type:varchar(100);not null"`
-	LastName        string    `json:"last_name" gorm:"type:varchar(100);not null"`
-	Email           string    `json:"email" gorm:"type:varchar(100);not null;unique"`
-	Password        string    `json:"password" gorm:"type:varchar(80);not null"`
-	Status          string    `json:"status" gorm:"type:enum('active','inactive');default:'inactive'"`
-	CreatedAt       time.Time `json:"created_at" gorm:"autoCreateTime"`
-	UpdatedAt       time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+	ElearningUserID uuid.UUID  `json:"elearning_user_id" gorm:"type:varchar(36);primaryKey"`
+	RoleID          uuid.UUID  `json:"role_id" gorm:"type:varchar(36);not null"`
+	SchoolID        *uuid.UUID `json:"school_id" gorm:"type:varchar(36);"`
+	CityID          *uuid.UUID `json:"city_id" gorm:"type:varchar(36);"`
+	FirstName       string     `json:"first_name" gorm:"type:varchar(100);not null"`
+	LastName        string     `json:"last_name" gorm:"type:varchar(100);not null"`
+	Email           string     `json:"email" gorm:"type:varchar(100);unique"`
+	NIS             string     `json:"nis" gorm:"type:varchar(50);not null"`
+	Password        string     `json:"password" gorm:"type:varchar(80);not null"`
+	Status          string     `json:"status" gorm:"type:enum('active','inactive');default:'inactive'"`
+	CreatedAt       time.Time  `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt       time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
 
 	Team              Team              `json:"team" gorm:"foreignKey:ElearningUserID"`
 	QuizAttempts      []QuizAttempts    `json:"quiz_attempts" gorm:"foreignKey:ElearningUserID"`

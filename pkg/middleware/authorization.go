@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"slices"
 	"stuudi/pkg/constant"
 	"stuudi/pkg/response"
 
@@ -17,10 +18,8 @@ func (m *middleware) checkRole(c *gin.Context, allowedRoles []uuid.UUID) bool {
 		return false
 	}
 
-	for _, roleID := range allowedRoles {
-		if user.RoleID == roleID {
-			return true
-		}
+	if slices.Contains(allowedRoles, user.RoleID) {
+		return true
 	}
 
 	response.Error(c, http.StatusForbidden, "access denied", nil)
