@@ -16,6 +16,7 @@ type ICourseRepository interface {
 	IsUserEnrolled(tx *gorm.DB, courseID, userID uuid.UUID) (bool, error)
 	GetCourseProgress(tx *gorm.DB, courseID, userID uuid.UUID) (float64, error)
 	EnrollStudent(tx *gorm.DB, courseID, userID uuid.UUID) error
+	GetMyEnrolledCourses(tx *gorm.DB, userID uuid.UUID) ([]*entity.Course, error)
 }
 
 type CourseRepository struct {
@@ -149,4 +150,18 @@ func (r *CourseRepository) EnrollStudent(tx *gorm.DB, courseID, userID uuid.UUID
 	}
 
 	return nil
+}
+
+func (r *CourseRepository) GetMyEnrolledCourses(tx *gorm.DB, userID uuid.UUID) ([]*entity.Course, error) {
+	var courses []*entity.Course
+	err := tx.Table("courses").
+		Joins("JOIN course_enrollment ON courses.course_id = course_enrollment.course_id").
+		Where("course_enrollment.elearning_user_id = ?", userID).
+		Order("courses.created_at DESC").
+		Find(&courses).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return courses, nil
 }

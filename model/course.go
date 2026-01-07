@@ -61,3 +61,18 @@ type EnrollCourseResponse struct {
 	EnrollmentCode string    `json:"enrollment_code"`
 	EnrolledAt     time.Time `json:"enrolled_at"`
 }
+
+type MyEnrolledCourseResponse struct {
+	Courses []EnrolledCourseCard `json:"courses"`
+	Total   int                  `json:"total"`
+}
+
+type EnrolledCourseCard struct {
+	CourseID           uuid.UUID `json:"course_id"`
+	Name               string    `json:"name"`
+	Description        string    `json:"description"`
+	ImageURL           string    `json:"image_url"`
+	ProgressPercentage float64   `json:"progress_percentage"`
+	EnrolledAt         time.Time `json:"enrolled_at"`
+	IsCompleted        bool      `json:"is_completed"`
+}

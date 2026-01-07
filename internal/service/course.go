@@ -19,6 +19,7 @@ type ICourseService interface {
 	CreateCourse(userID uuid.UUID, param *model.CreateCourseRequest, file *multipart.FileHeader) (*model.CourseResponse, error)
 	BrowseCourses(userID uuid.UUID, param *model.BrowseCourseRequest) (*model.BrowseCourseResponse, error)
 	EnrollCourse(userID uuid.UUID, param *model.EnrollCourseRequest) (*model.EnrollCourseResponse, error)
+	GetMyEnrolledCourses(userID uuid.UUID) (*model.MyEnrolledCourseResponse, error)
 }
 
 type CourseService struct {
@@ -197,5 +198,40 @@ func (s *CourseService) EnrollCourse(userID uuid.UUID, param *model.EnrollCourse
 		ImageURL:       course.ImageURL,
 		EnrollmentCode: course.EnrollmentCode,
 		EnrolledAt:     time.Now(),
+	}, nil
+}
+
+func (s *CourseService) GetMyEnrolledCourses(userID uuid.UUID) (*model.MyEnrolledCourseResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	courses, err := s.courseRepo.GetMyEnrolledCourses(tx, userID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get enrolled courses")
+	}
+
+	var enrolledCourses []model.EnrolledCourseCard
+	for _, course := range courses {
+		progressPercentage, err := s.courseRepo.GetCourseProgress(tx, course.CourseID, userID)
+		if err != nil {
+			progressPercentage = 0
+		}
+
+		isCompleted := progressPercentage >= 100
+
+		enrolledCourses = append(enrolledCourses, model.EnrolledCourseCard{
+			CourseID:           course.CourseID,
+			Name:               course.Name,
+			Description:        course.Description,
+			ImageURL:           course.ImageURL,
+			ProgressPercentage: progressPercentage,
+			EnrolledAt:         course.CreatedAt,
+			IsCompleted:        isCompleted,
+		})
+	}
+
+	return &model.MyEnrolledCourseResponse{
+		Courses: enrolledCourses,
+		Total:   len(enrolledCourses),
 	}, nil
 }
