@@ -50,3 +50,53 @@ func (r *Rest) CreateCourse(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "course created successfully", result)
 }
+
+func (r *Rest) BrowseCourses(c *gin.Context) {
+	var userID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			userID = u.ElearningUserID
+		}
+	}
+
+	var param model.BrowseCourseRequest
+	err := c.ShouldBindQuery(&param)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to bind input", err)
+		return
+	}
+
+	result, err := r.service.Course.BrowseCourses(userID, &param)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to browse courses", result)
+}
+
+func (r *Rest) EnrollCourse(c *gin.Context) {
+	var userID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			userID = u.ElearningUserID
+		}
+	}
+
+	var param model.EnrollCourseRequest
+	err := c.ShouldBindJSON(&param)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to bind input", err)
+		return
+	}
+
+	result, err := r.service.Course.EnrollCourse(userID, &param)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to enroll course", result)
+}

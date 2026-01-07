@@ -129,3 +129,40 @@ func (m *middleware) AuthenticateELearningUser(c *gin.Context) {
 	c.Set("elearning_user", elearningUser)
 	c.Next()
 }
+
+func (m *middleware) OptionalAuthenticateELearningUser(c *gin.Context) {
+	bearer := c.GetHeader("Authorization")
+
+	if bearer == "" {
+		c.Next()
+		return
+	}
+
+	parts := strings.Split(bearer, " ")
+	if len(parts) != 2 || parts[0] != "Bearer" {
+		c.Next()
+		return
+	}
+
+	userID, userType, err := m.jwtAuth.ValidateToken(parts[1])
+	if err != nil {
+		c.Next()
+		return
+	}
+
+	if userType != "elearning" {
+		c.Next()
+		return
+	}
+
+	user, err := m.service.ELearningUser.GetELearningUser(model.UserParam{
+		ElearningUserID: userID,
+	})
+	if err != nil {
+		c.Next()
+		return
+	}
+
+	c.Set("elearning_user", user)
+	c.Next()
+}

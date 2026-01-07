@@ -11,6 +11,11 @@ type ICourseRepository interface {
 	CreateCourse(tx *gorm.DB, course *entity.Course) error
 	GetCourseByEnrollmentCode(tx *gorm.DB, enrollmentCode string) (*entity.Course, error)
 	AssignTeacherToCourse(tx *gorm.DB, courseID, teacherID uuid.UUID) error
+	GetAllCourse(tx *gorm.DB, page, perPage int, search string) ([]*entity.Course, int, error)
+	CountEnrolledStudents(tx *gorm.DB, courseID uuid.UUID) (int, error)
+	IsUserEnrolled(tx *gorm.DB, courseID, userID uuid.UUID) (bool, error)
+	GetCourseProgress(tx *gorm.DB, courseID, userID uuid.UUID) (float64, error)
+	EnrollStudent(tx *gorm.DB, courseID, userID uuid.UUID) error
 }
 
 type CourseRepository struct {
@@ -43,6 +48,101 @@ func (r *CourseRepository) GetCourseByEnrollmentCode(tx *gorm.DB, enrollmentCode
 func (r *CourseRepository) AssignTeacherToCourse(tx *gorm.DB, courseID, teacherID uuid.UUID) error {
 	err := tx.Model(&entity.ELearningUser{ElearningUserID: teacherID}).
 		Association("TeachingCourses").
+		Append(&entity.Course{CourseID: courseID})
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *CourseRepository) GetAllCourse(tx *gorm.DB, page, perPage int, search string) ([]*entity.Course, int, error) {
+	var (
+		courses []*entity.Course
+		total   int64
+	)
+
+	query := tx.Model(&entity.Course{})
+
+	if search != "" {
+		query = query.Where("name LIKE ?", "%"+search+"%")
+	}
+
+	err := query.Count(&total).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	offset := (page - 1) * perPage
+	err = query.Order("created_at DESC").
+		Limit(perPage).
+		Offset(offset).
+		Find(&courses).
+		Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return courses, int(total), nil
+}
+
+func (r *CourseRepository) CountEnrolledStudents(tx *gorm.DB, courseID uuid.UUID) (int, error) {
+	var count int64
+	err := tx.Table("course_enrollment").
+		Where("course_id = ?", courseID).
+		Count(&count).
+		Error
+	if err != nil {
+		return 0, err
+	}
+
+	return int(count), nil
+}
+
+func (r *CourseRepository) IsUserEnrolled(tx *gorm.DB, courseID, userID uuid.UUID) (bool, error) {
+	var count int64
+	err := tx.Table("course_enrollment").
+		Where("course_id = ? AND elearning_user_id = ?", courseID, userID).
+		Count(&count).
+		Error
+	if err != nil {
+		return false, err
+	}
+
+	return count > 0, nil
+}
+
+func (r *CourseRepository) GetCourseProgress(tx *gorm.DB, courseID, userID uuid.UUID) (float64, error) {
+	var totalContent int64
+
+	err := tx.Table("contents").Joins("JOIN topics ON contents.topic_id = topics.topic_id").
+		Where("topics.course_id = ?", courseID).
+		Count(&totalContent).
+		Error
+	if err != nil || totalContent == 0 {
+		return 0, err
+	}
+
+	var completedContent int64
+	err = tx.Table("content_progresses").
+		Joins("JOIN contents ON content_progresses.content_id = contents.content_id").
+		Joins("JOIN topics ON contents.topic_id = topics.topic_id").
+		Where("topics.course_id = ? AND content_progresses.elearning_user_id = ? AND content_progresses.is_completed = ?",
+			courseID, userID, true).
+		Count(&completedContent).Error
+
+	if err != nil {
+		return 0, err
+	}
+
+	progress := (float64(completedContent) / float64(totalContent)) * 100
+
+	return progress, nil
+}
+
+func (r *CourseRepository) EnrollStudent(tx *gorm.DB, courseID, userID uuid.UUID) error {
+	err := tx.Model(&entity.ELearningUser{ElearningUserID: userID}).
+		Association("EnrolledCourses").
 		Append(&entity.Course{CourseID: courseID})
 	if err != nil {
 		return err
