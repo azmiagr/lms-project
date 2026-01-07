@@ -4,19 +4,22 @@ import (
 	"fmt"
 	"os"
 	"stuudi/internal/service"
+	"stuudi/pkg/middleware"
 
 	"github.com/gin-gonic/gin"
 )
 
 type Rest struct {
-	router  *gin.Engine
-	service *service.Service
+	router     *gin.Engine
+	service    *service.Service
+	middleware middleware.Interface
 }
 
-func NewRest(service *service.Service) *Rest {
+func NewRest(service *service.Service, middleware middleware.Interface) *Rest {
 	return &Rest{
-		router:  gin.Default(),
-		service: service,
+		router:     gin.Default(),
+		service:    service,
+		middleware: middleware,
 	}
 }
 
@@ -37,6 +40,12 @@ func (r *Rest) MountEndpoint() {
 	auth.POST("/register-elearning/otp", r.RegisterElearningSendOTP)
 	auth.POST("/register-elearning/verify-otp", r.RegisterElearningVerifyOTP)
 	auth.POST("/register-elearning/complete", r.RegisterElearningUserComplete)
+	auth.POST("/login-elearning", r.Login)
+
+	elearning := baseURL.Group("/elearning")
+	elearning.Use(r.middleware.AuthenticateELearningUser)
+	elearning.GET("/team-details", r.GetTeamDetails)
+	elearning.PUT("/update-team", r.UpdateTeam)
 
 }
 
