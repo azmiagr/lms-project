@@ -9,6 +9,7 @@ import (
 	"stuudi/pkg/config"
 	"stuudi/pkg/database/mariadb"
 	"stuudi/pkg/jwt"
+	"stuudi/pkg/middleware"
 )
 
 func main() {
@@ -28,7 +29,8 @@ func main() {
 	bcrypt := bcrypt.Init()
 	jwt := jwt.Init()
 	svc := service.NewService(repo, bcrypt, jwt)
-	rest := rest.NewRest(svc)
+	middleware := middleware.Init(svc, jwt)
+	rest := rest.NewRest(svc, middleware)
 
 	rest.MountEndpoint()
 	rest.Run()
