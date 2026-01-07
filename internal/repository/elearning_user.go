@@ -12,6 +12,7 @@ type IELearningUserRepository interface {
 	GetELearningUser(tx *gorm.DB, param model.UserParam) (*entity.ELearningUser, error)
 	GetELearningRoleByName(tx *gorm.DB, roleName string) (*entity.ELearningRole, error)
 	UpdateELearningUser(tx *gorm.DB, user *entity.ELearningUser) error
+	GetELearningRole(tx *gorm.DB, param model.UserParam) (*entity.ELearningRole, error)
 }
 
 type ELearningUserRepository struct {
@@ -34,7 +35,8 @@ func (r *ELearningUserRepository) CreateELearningUser(tx *gorm.DB, user *entity.
 
 func (r *ELearningUserRepository) GetELearningUser(tx *gorm.DB, param model.UserParam) (*entity.ELearningUser, error) {
 	var user entity.ELearningUser
-	err := tx.Where(&param).First(&user).Error
+
+	err := tx.Preload("Team.TeamMembers").Where(&param).First(&user).Error
 	if err != nil {
 		return nil, err
 	}
@@ -44,6 +46,15 @@ func (r *ELearningUserRepository) GetELearningUser(tx *gorm.DB, param model.User
 func (r *ELearningUserRepository) GetELearningRoleByName(tx *gorm.DB, roleName string) (*entity.ELearningRole, error) {
 	var role entity.ELearningRole
 	err := tx.Where("role_name = ?", roleName).First(&role).Error
+	if err != nil {
+		return nil, err
+	}
+	return &role, nil
+}
+
+func (r *ELearningUserRepository) GetELearningRole(tx *gorm.DB, param model.UserParam) (*entity.ELearningRole, error) {
+	var role entity.ELearningRole
+	err := tx.Where(&param).First(&role).Error
 	if err != nil {
 		return nil, err
 	}
