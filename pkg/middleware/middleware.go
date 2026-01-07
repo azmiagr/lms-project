@@ -11,6 +11,7 @@ type Interface interface {
 	AuthenticateUser(c *gin.Context)
 	AuthenticateELearningUser(c *gin.Context)
 	OptionalAuthenticateUser(c *gin.Context)
+	OptionalAuthenticateELearningUser(c *gin.Context)
 	Cors() gin.HandlerFunc
 	OnlyAdmin(c *gin.Context)
 	OnlyTeacher(c *gin.Context)
