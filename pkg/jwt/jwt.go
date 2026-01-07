@@ -16,6 +16,7 @@ import (
 type Interface interface {
 	CreateJWTToken(userID uuid.UUID, roleName string, userType string) (string, error)
 	ValidateToken(tokenString string) (uuid.UUID, string, error)
+	ValidateTokenWithRole(tokenString string) (uuid.UUID, string, string, error)
 	CreateRegistrationSessionToken(email string, verified bool) (string, error)
 	ValidateRegistrationSessionToken(tokenString string) (*RegistrationClaims, error)
 	GetLoginUser(c *gin.Context) (*entity.User, error)
@@ -91,6 +92,28 @@ func (j *jsonWebToken) ValidateToken(tokenString string) (uuid.UUID, string, err
 
 	userID = claim.UserID
 	return userID, claim.UserType, nil
+}
+
+func (j *jsonWebToken) ValidateTokenWithRole(tokenString string) (uuid.UUID, string, string, error) {
+	var (
+		claim  Claims
+		userID uuid.UUID
+	)
+
+	token, err := jwt.ParseWithClaims(tokenString, &claim, func(t *jwt.Token) (interface{}, error) {
+		return []byte(j.SecretKey), nil
+	})
+
+	if err != nil {
+		return userID, "", "", err
+	}
+
+	if !token.Valid {
+		return userID, "", "", errors.New("token is not valid")
+	}
+
+	userID = claim.UserID
+	return userID, claim.UserType, claim.RoleName, nil
 }
 
 func (j *jsonWebToken) CreateRegistrationSessionToken(email string, verified bool) (string, error) {
