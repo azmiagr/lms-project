@@ -19,3 +19,45 @@ type CourseResponse struct {
 	EnrollmentCode string    `json:"enrollment_code"`
 	CreatedAt      time.Time `json:"created_at"`
 }
+
+type BrowseCourseRequest struct {
+	Page    int    `form:"page"`
+	PerPage int    `form:"per_page"`
+	Search  string `form:"search"`
+}
+
+type BrowseCourseResponse struct {
+	Courses    []CourseCard       `json:"courses"`
+	Pagination PaginationMetadata `json:"pagination"`
+}
+
+type CourseCard struct {
+	CourseID           uuid.UUID `json:"course_id"`
+	Name               string    `json:"name"`
+	Description        string    `json:"description"`
+	ImageURL           string    `json:"image_url"`
+	EnrollmentCode     string    `json:"enrollment_code"`
+	StudentCount       int       `json:"student_count"`
+	IsEnrolled         bool      `json:"is_enrolled"`
+	ProgressPercentage *float64  `json:"progress_percentage"` // NULL if not enrolled
+	CreatedAt          time.Time `json:"created_at"`
+}
+type PaginationMetadata struct {
+	CurrentPage int `json:"current_page"`
+	PerPage     int `json:"per_page"`
+	TotalItems  int `json:"total_items"`
+	TotalPages  int `json:"total_pages"`
+}
+
+type EnrollCourseRequest struct {
+	EnrollmentCode string `json:"enrollment_code" binding:"required"`
+}
+
+type EnrollCourseResponse struct {
+	CourseID       uuid.UUID `json:"course_id"`
+	Name           string    `json:"name"`
+	Description    string    `json:"description"`
+	ImageURL       string    `json:"image_url"`
+	EnrollmentCode string    `json:"enrollment_code"`
+	EnrolledAt     time.Time `json:"enrolled_at"`
+}
