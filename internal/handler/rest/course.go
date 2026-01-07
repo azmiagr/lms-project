@@ -100,3 +100,21 @@ func (r *Rest) EnrollCourse(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "success to enroll course", result)
 }
+
+func (r *Rest) GetMyEnrolledCourses(c *gin.Context) {
+	var userID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			userID = u.ElearningUserID
+		}
+	}
+
+	result, err := r.service.Course.GetMyEnrolledCourses(userID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to get my enrolled courses", result)
+}
