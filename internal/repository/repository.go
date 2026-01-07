@@ -11,6 +11,7 @@ type Repository struct {
 	City          ICityRepository
 	Team          ITeamRepository
 	TeamMember    ITeamMemberRepository
+	Course        ICourseRepository
 }
 
 func NewRepository(db *gorm.DB) *Repository {
@@ -23,5 +24,6 @@ func NewRepository(db *gorm.DB) *Repository {
 		City:          NewCityRepository(db),
 		Team:          NewTeamRepository(db),
 		TeamMember:    NewTeamMemberRepository(db),
+		Course:        NewCourseRepository(db),
 	}
 }

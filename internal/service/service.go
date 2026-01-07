@@ -4,6 +4,7 @@ import (
 	"stuudi/internal/repository"
 	"stuudi/pkg/bcrypt"
 	"stuudi/pkg/jwt"
+	"stuudi/pkg/supabase"
 )
 
 type Service struct {
@@ -12,14 +13,16 @@ type Service struct {
 	Province      IProvinceService
 	City          ICityService
 	Team          ITeamService
+	Course        ICourseService
 }
 
-func NewService(repo *repository.Repository, bcrypt bcrypt.Interface, jwt jwt.Interface) *Service {
+func NewService(repo *repository.Repository, bcrypt bcrypt.Interface, jwt jwt.Interface, supabase supabase.Interface) *Service {
 	return &Service{
 		User:          NewUserService(repo.User, repo.Otp, bcrypt, jwt),
 		ELearningUser: NewELearningUserService(repo.ELearningUser, repo.Otp, bcrypt, jwt, repo.School),
 		Province:      NewProvinceService(repo.Province),
 		City:          NewCityService(repo.City),
 		Team:          NewTeamService(repo.ELearningUser, repo.Team, repo.TeamMember, repo.School),
+		Course:        NewCourseService(repo.Course, supabase),
 	}
 }

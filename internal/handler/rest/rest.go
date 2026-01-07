@@ -47,6 +47,11 @@ func (r *Rest) MountEndpoint() {
 	elearning.GET("/team-details", r.GetTeamDetails)
 	elearning.PUT("/update-team", r.UpdateTeam)
 
+	teacher := baseURL.Group("/teacher")
+	teacher.Use(r.middleware.AuthenticateELearningUser, r.middleware.OnlyTeacher)
+
+	course := teacher.Group("/course")
+	course.POST("/add-course", r.CreateCourse)
 }
 
 func (r *Rest) Run() {
