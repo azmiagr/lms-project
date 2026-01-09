@@ -20,19 +20,26 @@ type ICourseService interface {
 	BrowseCourses(userID uuid.UUID, param *model.BrowseCourseRequest) (*model.BrowseCourseResponse, error)
 	EnrollCourse(userID uuid.UUID, param *model.EnrollCourseRequest) (*model.EnrollCourseResponse, error)
 	GetMyEnrolledCourses(userID uuid.UUID) (*model.MyEnrolledCourseResponse, error)
+	GetCourseDetails(userID, courseID uuid.UUID) (*model.CourseDetailResponse, error)
 }
 
 type CourseService struct {
-	db         *gorm.DB
-	supabase   supabase.Interface
-	courseRepo repository.ICourseRepository
+	db          *gorm.DB
+	supabase    supabase.Interface
+	courseRepo  repository.ICourseRepository
+	topicRepo   repository.ITopicRepository
+	contentRepo repository.IContentRepository
+	examRepo    repository.IExamRepository
 }
 
-func NewCourseService(courseRepo repository.ICourseRepository, supabase supabase.Interface) ICourseService {
+func NewCourseService(courseRepo repository.ICourseRepository, supabase supabase.Interface, topicRepo repository.ITopicRepository, contentRepo repository.IContentRepository, examRepo repository.IExamRepository) ICourseService {
 	return &CourseService{
-		db:         mariadb.Connection,
-		courseRepo: courseRepo,
-		supabase:   supabase,
+		db:          mariadb.Connection,
+		courseRepo:  courseRepo,
+		supabase:    supabase,
+		topicRepo:   topicRepo,
+		contentRepo: contentRepo,
+		examRepo:    examRepo,
 	}
 }
 
@@ -234,4 +241,175 @@ func (s *CourseService) GetMyEnrolledCourses(userID uuid.UUID) (*model.MyEnrolle
 		Courses: enrolledCourses,
 		Total:   len(enrolledCourses),
 	}, nil
+}
+
+func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.CourseDetailResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	course, err := s.courseRepo.GetCourse(tx, model.GetCourse{
+		CourseID: courseID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("course not found")
+		}
+		return nil, apperrors.InternalServer("failed to get course details")
+	}
+
+	isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, courseID, userID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check enrollment status")
+	}
+
+	if !isEnrolled {
+		return nil, apperrors.Forbidden("you are not enrolled in this course")
+	}
+
+	topics, err := s.topicRepo.GetTopicByCourseID(tx, courseID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get topics")
+	}
+
+	var topicsWithContent []model.TopicWithContents
+	totalContent := 0
+	completedContents := 0
+
+	for _, topic := range topics {
+		contents, err := s.contentRepo.GetContentByTopicID(tx, topic.TopicID)
+		if err != nil {
+			continue
+		}
+
+		var contentIDs []uuid.UUID
+		for _, content := range contents {
+			contentIDs = append(contentIDs, content.ContentID)
+		}
+
+		completedIDs, _ := s.contentRepo.GetCompletedContentIDs(tx, userID, contentIDs)
+		completedMap := make(map[uuid.UUID]bool)
+		for _, id := range completedIDs {
+			completedMap[id] = true
+		}
+
+		var contentInfos []model.ContentInfo
+		topicCompletedCount := 0
+		for _, content := range contents {
+			isCompleted := completedMap[content.ContentID]
+			if isCompleted {
+				topicCompletedCount++
+				completedContents++
+			}
+			totalContent++
+
+			contentInfos = append(contentInfos, model.ContentInfo{
+				ContentID:   content.ContentID,
+				Title:       content.Title,
+				Type:        content.Type,
+				Sequence:    content.Sequence,
+				IsCompleted: isCompleted,
+			})
+		}
+
+		status := "locked"
+		if topicCompletedCount == len(contents) && len(contents) > 0 {
+			status = "completed"
+		} else if topicCompletedCount > 0 {
+			status = "in_progress"
+		}
+
+		topicsWithContent = append(topicsWithContent, model.TopicWithContents{
+			TopicID:     topic.TopicID,
+			Title:       topic.Name,
+			Description: topic.Description,
+			Sequence:    topic.Sequence,
+			Status:      status,
+			Contents:    contentInfos,
+		})
+	}
+
+	currentExp := completedContents * 10
+	totalExp := totalContent * 10
+	percentage := 0.0
+	if totalExp > 0 {
+		percentage = float64(currentExp) / float64(totalExp) * 100
+	}
+
+	var teachersInfos []model.UserInfo
+	teachers, _ := s.courseRepo.GetCourseTeachers(tx, courseID)
+	for _, teacher := range teachers {
+		teachersInfos = append(teachersInfos, model.UserInfo{
+			UserID: teacher.ElearningUserID,
+			Name:   teacher.FirstName + " " + teacher.LastName,
+		})
+	}
+
+	var participantInfos []model.UserInfo
+	participants, total, _ := s.courseRepo.GetCourseParticipants(tx, courseID, 3)
+	for _, participant := range participants {
+		participantInfos = append(participantInfos, model.UserInfo{
+			UserID: participant.ElearningUserID,
+			Name:   participant.FirstName + " " + participant.LastName,
+		})
+	}
+
+	var examInfo *model.ExamInfo
+	exam, err := s.examRepo.GetExamByCourseID(tx, courseID)
+	if err == nil {
+		status := "locked"
+		var userScore *int
+		attemptsLeft := 3
+		attempt, err := s.examRepo.GetUserExamAttempt(tx, exam.ExamID, userID)
+		if err == nil {
+			score := attempt.Score
+			userScore = &score
+			status = "completed"
+			if score >= exam.PassingScore {
+				status = "passed"
+			} else {
+				status = "failed"
+			}
+			// TODO: Count total attempts
+			attemptsLeft = 2
+		} else {
+			allCompleted := true
+			for _, topic := range topicsWithContent {
+				if topic.Status != "completed" {
+					allCompleted = false
+					break
+				}
+			}
+			if allCompleted {
+				status = "available"
+			}
+		}
+		examInfo = &model.ExamInfo{
+			ExamID:       exam.ExamID,
+			Title:        exam.Title,
+			Duration:     exam.Duration,
+			PassingScore: exam.PassingScore,
+			Status:       status,
+			UserScore:    userScore,
+			AttemptsLeft: attemptsLeft,
+		}
+	}
+
+	return &model.CourseDetailResponse{
+		CourseID:    course.CourseID,
+		Name:        course.Name,
+		Description: course.Description,
+		ImageURL:    course.ImageURL,
+		Progress: model.ProgressInfo{
+			CurrentExp: currentExp,
+			TotalExp:   totalExp,
+			Percentage: percentage,
+		},
+		Topics:            topicsWithContent,
+		Exam:              examInfo,
+		Teachers:          teachersInfos,
+		Participants:      participantInfos,
+		TotalParticipants: total,
+		LastAccessed:      nil,
+	}, nil
+
 }
