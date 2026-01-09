@@ -22,25 +22,28 @@ type ICourseService interface {
 	GetMyEnrolledCourses(userID uuid.UUID) (*model.MyEnrolledCourseResponse, error)
 	GetCourseDetails(userID, courseID uuid.UUID) (*model.CourseDetailResponse, error)
 	GetMyTeachingCourses(teacherID uuid.UUID) (*model.MyTeachingCoursesResponse, error)
+	AddCoTeacher(currentTeacherID uuid.UUID, courseID uuid.UUID, param *model.AddCoTeacherRequest) (*model.AddCoTeacherResponse, error)
 }
 
 type CourseService struct {
-	db          *gorm.DB
-	supabase    supabase.Interface
-	courseRepo  repository.ICourseRepository
-	topicRepo   repository.ITopicRepository
-	contentRepo repository.IContentRepository
-	examRepo    repository.IExamRepository
+	db                *gorm.DB
+	supabase          supabase.Interface
+	courseRepo        repository.ICourseRepository
+	topicRepo         repository.ITopicRepository
+	contentRepo       repository.IContentRepository
+	examRepo          repository.IExamRepository
+	elearningUserRepo repository.IELearningUserRepository
 }
 
-func NewCourseService(courseRepo repository.ICourseRepository, supabase supabase.Interface, topicRepo repository.ITopicRepository, contentRepo repository.IContentRepository, examRepo repository.IExamRepository) ICourseService {
+func NewCourseService(courseRepo repository.ICourseRepository, supabase supabase.Interface, topicRepo repository.ITopicRepository, contentRepo repository.IContentRepository, examRepo repository.IExamRepository, elearningUserRepo repository.IELearningUserRepository) ICourseService {
 	return &CourseService{
-		db:          mariadb.Connection,
-		courseRepo:  courseRepo,
-		supabase:    supabase,
-		topicRepo:   topicRepo,
-		contentRepo: contentRepo,
-		examRepo:    examRepo,
+		db:                mariadb.Connection,
+		courseRepo:        courseRepo,
+		supabase:          supabase,
+		topicRepo:         topicRepo,
+		contentRepo:       contentRepo,
+		examRepo:          examRepo,
+		elearningUserRepo: elearningUserRepo,
 	}
 }
 
@@ -180,18 +183,44 @@ func (s *CourseService) EnrollCourse(userID uuid.UUID, param *model.EnrollCourse
 		return nil, apperrors.InternalServer("failed to get course by enrollment code")
 	}
 
-	isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, course.CourseID, userID)
+	role, err := s.elearningUserRepo.GetELearningRole(tx, model.UserParam{
+		ElearningUserID: userID,
+	})
 	if err != nil {
-		return nil, apperrors.InternalServer("failed co check enrollment status")
+		return nil, apperrors.InternalServer("failed to get user role")
 	}
 
-	if isEnrolled {
-		return nil, apperrors.BadRequest("user is already enrolled in this course")
-	}
+	switch role.RoleName {
+	case "teacher":
+		isTeaching, err := s.courseRepo.IsUserTeaching(tx, course.CourseID, userID)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to check teaching status")
+		}
 
-	err = s.courseRepo.EnrollStudent(tx, course.CourseID, userID)
-	if err != nil {
-		return nil, apperrors.InternalServer("failed to enroll student")
+		if isTeaching {
+			return nil, apperrors.BadRequest("already teaching this course")
+		}
+
+		err = s.courseRepo.AssignTeacherToCourse(tx, course.CourseID, userID)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to add as co-teacher")
+		}
+	case "student":
+		isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, course.CourseID, userID)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to check enrollment status")
+		}
+
+		if isEnrolled {
+			return nil, apperrors.BadRequest("already enrolled in this course")
+		}
+
+		err = s.courseRepo.EnrollStudent(tx, course.CourseID, userID)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to enroll student")
+		}
+	default:
+		return nil, apperrors.BadRequest("invalid role for course enrollment")
 	}
 
 	err = tx.Commit().Error
@@ -445,5 +474,80 @@ func (s *CourseService) GetMyTeachingCourses(teacherID uuid.UUID) (*model.MyTeac
 	return &model.MyTeachingCoursesResponse{
 		Courses: teachingCourses,
 		Total:   len(teachingCourses),
+	}, nil
+}
+
+func (s *CourseService) AddCoTeacher(currentTeacherID, courseID uuid.UUID, param *model.AddCoTeacherRequest) (*model.AddCoTeacherResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	if param.TeacherEmail == nil && param.TeacherID == nil {
+		return nil, apperrors.BadRequest("teacher email or teacher id is required")
+	}
+
+	if param.TeacherEmail != nil && param.TeacherID != nil {
+		return nil, apperrors.BadRequest("teacher email or teacher id is required, not both")
+	}
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, courseID, currentTeacherID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check if user is teaching")
+	}
+	if !isTeaching {
+		return nil, apperrors.Forbidden("you are not teaching this course")
+	}
+
+	var targetTeacher *entity.ELearningUser
+	if param.TeacherID != nil {
+		targetTeacher, err = s.elearningUserRepo.GetELearningUser(tx, model.UserParam{
+			ElearningUserID: *param.TeacherID,
+		})
+	} else {
+		targetTeacher, err = s.elearningUserRepo.GetELearningUser(tx, model.UserParam{
+			Email: *param.TeacherEmail,
+		})
+	}
+
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("teacher not found")
+		}
+		return nil, apperrors.InternalServer("failed to get teacher details")
+	}
+
+	role, err := s.elearningUserRepo.GetELearningRole(tx, model.UserParam{
+		RoleID: targetTeacher.RoleID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get teacher role")
+	}
+
+	if role.RoleName != "teacher" {
+		return nil, apperrors.Forbidden("user is not a teacher")
+	}
+
+	isAlreadyTeaching, err := s.courseRepo.IsUserTeaching(tx, courseID, targetTeacher.ElearningUserID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check if user is teaching")
+	}
+	if isAlreadyTeaching {
+		return nil, apperrors.BadRequest("user is already teaching this course")
+	}
+
+	err = s.courseRepo.AssignTeacherToCourse(tx, courseID, targetTeacher.ElearningUserID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to assign teacher to course")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.AddCoTeacherResponse{
+		TeacherID: targetTeacher.ElearningUserID,
+		Name:      targetTeacher.FirstName + " " + targetTeacher.LastName,
+		Email:     targetTeacher.Email,
+		AddedAt:   time.Now(),
 	}, nil
 }
