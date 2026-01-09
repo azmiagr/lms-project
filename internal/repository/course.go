@@ -21,6 +21,7 @@ type ICourseRepository interface {
 	GetCourseTeachers(tx *gorm.DB, courseID uuid.UUID) ([]*entity.ELearningUser, error)
 	GetCourseParticipants(tx *gorm.DB, courseID uuid.UUID, limit int) ([]*entity.ELearningUser, int, error)
 	GetCourse(tx *gorm.DB, param model.GetCourse) (*entity.Course, error)
+	GetTeachingCourses(tx *gorm.DB, teacherID uuid.UUID) ([]*entity.Course, error)
 }
 
 type CourseRepository struct {
@@ -212,4 +213,18 @@ func (r *CourseRepository) GetCourseParticipants(tx *gorm.DB, courseID uuid.UUID
 	}
 
 	return participants, int(total), nil
+}
+
+func (r *CourseRepository) GetTeachingCourses(tx *gorm.DB, teacherID uuid.UUID) ([]*entity.Course, error) {
+	var courses []*entity.Course
+	err := tx.Table("courses").
+		Joins("JOIN course_teaching ON courses.course_id = course_teaching.course_id").
+		Where("course_teaching.elearning_user_id = ?", teacherID).
+		Order("courses.created_at DESC").
+		Find(&courses).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return courses, nil
 }
