@@ -49,8 +49,9 @@ func (r *Rest) MountEndpoint() {
 
 	teacher := baseURL.Group("/teacher")
 	teacher.Use(r.middleware.AuthenticateELearningUser, r.middleware.OnlyTeacher)
-	teacher.POST("/add-course", r.CreateCourse)
 	teacher.GET("/courses", r.GetMyTeachingCourses)
+	teacher.POST("/add-course", r.CreateCourse)
+	teacher.POST("/courses/:courseID/add-teacher", r.AddCoTeacher)
 
 	student := baseURL.Group("/student")
 	student.Use(r.middleware.AuthenticateELearningUser)

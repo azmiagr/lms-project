@@ -161,3 +161,35 @@ func (r *Rest) GetMyTeachingCourses(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "success to get my teaching courses", result)
 }
+
+func (r *Rest) AddCoTeacher(c *gin.Context) {
+	var currentTeacherID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			currentTeacherID = u.ElearningUserID
+		}
+	}
+
+	courseIDStr := c.Param("courseID")
+	courseID, err := uuid.Parse(courseIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid course ID", err)
+		return
+	}
+
+	var param model.AddCoTeacherRequest
+	err = c.ShouldBindJSON(&param)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to bind input", err)
+		return
+	}
+
+	result, err := r.service.Course.AddCoTeacher(currentTeacherID, courseID, &param)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to add co teacher", result)
+}

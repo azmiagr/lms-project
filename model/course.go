@@ -148,3 +148,15 @@ type TeachingCourseCard struct {
 	StudentCount   int       `json:"student_count"`
 	CreatedAt      time.Time `json:"created_at"`
 }
+
+type AddCoTeacherRequest struct {
+	TeacherEmail *string    `json:"teacher_email" binding:"omitempty,email"`
+	TeacherID    *uuid.UUID `json:"teacher_id" binding:"omitempty"`
+}
+
+type AddCoTeacherResponse struct {
+	TeacherID uuid.UUID `json:"teacher_id"`
+	Name      string    `json:"name"`
+	Email     string    `json:"email"`
+	AddedAt   time.Time `json:"added_at"`
+}

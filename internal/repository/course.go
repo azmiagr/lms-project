@@ -22,6 +22,7 @@ type ICourseRepository interface {
 	GetCourseParticipants(tx *gorm.DB, courseID uuid.UUID, limit int) ([]*entity.ELearningUser, int, error)
 	GetCourse(tx *gorm.DB, param model.GetCourse) (*entity.Course, error)
 	GetTeachingCourses(tx *gorm.DB, teacherID uuid.UUID) ([]*entity.Course, error)
+	IsUserTeaching(tx *gorm.DB, courseID, userID uuid.UUID) (bool, error)
 }
 
 type CourseRepository struct {
@@ -227,4 +228,17 @@ func (r *CourseRepository) GetTeachingCourses(tx *gorm.DB, teacherID uuid.UUID) 
 	}
 
 	return courses, nil
+}
+
+func (r *CourseRepository) IsUserTeaching(tx *gorm.DB, courseID, userID uuid.UUID) (bool, error) {
+	var count int64
+	err := tx.Table("course_teaching").
+		Where("course_id = ? AND elearning_user_id = ?", courseID, userID).
+		Count(&count).
+		Error
+	if err != nil {
+		return false, err
+	}
+
+	return count > 0, nil
 }
