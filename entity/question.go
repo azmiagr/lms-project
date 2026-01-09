@@ -12,6 +12,7 @@ type Question struct {
 	ExamID       *uuid.UUID `json:"exam_id" gorm:"type:varchar(36);index"`
 	QuestionText string     `json:"question_text" gorm:"type:text;not null"`
 	QuestionType string     `json:"question_type" gorm:"type:enum('single','multiple', 'matching');not null"`
+	Points       int        `json:"points" gorm:"type:int;default:1"`
 	ImageURL     *string    `json:"image_url" gorm:"type:varchar(255)"`
 	Sequence     int        `json:"sequence" gorm:"type:int;not null"`
 	CreatedAt    time.Time  `json:"created_at" gorm:"autoCreateTime"`

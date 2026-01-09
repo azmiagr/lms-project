@@ -2,6 +2,7 @@ package repository
 
 import (
 	"stuudi/entity"
+	"stuudi/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -17,6 +18,9 @@ type ICourseRepository interface {
 	GetCourseProgress(tx *gorm.DB, courseID, userID uuid.UUID) (float64, error)
 	EnrollStudent(tx *gorm.DB, courseID, userID uuid.UUID) error
 	GetMyEnrolledCourses(tx *gorm.DB, userID uuid.UUID) ([]*entity.Course, error)
+	GetCourseTeachers(tx *gorm.DB, courseID uuid.UUID) ([]*entity.ELearningUser, error)
+	GetCourseParticipants(tx *gorm.DB, courseID uuid.UUID, limit int) ([]*entity.ELearningUser, int, error)
+	GetCourse(tx *gorm.DB, param model.GetCourse) (*entity.Course, error)
 }
 
 type CourseRepository struct {
@@ -164,4 +168,48 @@ func (r *CourseRepository) GetMyEnrolledCourses(tx *gorm.DB, userID uuid.UUID) (
 	}
 
 	return courses, nil
+}
+
+func (r *CourseRepository) GetCourse(tx *gorm.DB, param model.GetCourse) (*entity.Course, error) {
+	var course *entity.Course
+	err := tx.Where(&param).First(&course).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return course, nil
+}
+
+func (r *CourseRepository) GetCourseTeachers(tx *gorm.DB, courseID uuid.UUID) ([]*entity.ELearningUser, error) {
+	var teachers []*entity.ELearningUser
+	err := tx.Table("e_learning_users").
+		Joins("JOIN course_teaching ON e_learning_users.elearning_user_id = course_teaching.elearning_user_id").
+		Where("course_teaching.course_id = ?", courseID).
+		Find(&teachers).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return teachers, nil
+}
+
+func (r *CourseRepository) GetCourseParticipants(tx *gorm.DB, courseID uuid.UUID, limit int) ([]*entity.ELearningUser, int, error) {
+	var participants []*entity.ELearningUser
+	var total int64
+
+	tx.Table("e_learning_users").
+		Joins("JOIN course_enrollment ON e_learning_users.elearning_user_id = course_enrollment.elearning_user_id").
+		Where("course_enrollment.course_id = ?", courseID).
+		Count(&total)
+
+	err := tx.Table("e_learning_users").
+		Joins("JOIN course_enrollment ON e_learning_users.elearning_user_id = course_enrollment.elearning_user_id").
+		Where("course_enrollment.course_id = ?", courseID).
+		Limit(limit).
+		Find(&participants).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return participants, int(total), nil
 }

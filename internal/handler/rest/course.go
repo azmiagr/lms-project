@@ -118,3 +118,28 @@ func (r *Rest) GetMyEnrolledCourses(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "success to get my enrolled courses", result)
 }
+
+func (r *Rest) GetCourseDetails(c *gin.Context) {
+	var userID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			userID = u.ElearningUserID
+		}
+	}
+
+	courseIDStr := c.Param("course_id")
+	courseID, err := uuid.Parse(courseIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid course ID", err)
+		return
+	}
+
+	result, err := r.service.Course.GetCourseDetails(userID, courseID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to get course details", result)
+}
