@@ -133,3 +133,18 @@ type ExamInfo struct {
 type GetCourse struct {
 	CourseID uuid.UUID `json:"-"`
 }
+
+type MyTeachingCoursesResponse struct {
+	Courses []TeachingCourseCard `json:"courses"`
+	Total   int                  `json:"total"`
+}
+
+type TeachingCourseCard struct {
+	CourseID       uuid.UUID `json:"course_id"`
+	Name           string    `json:"name"`
+	Description    string    `json:"description"`
+	ImageURL       string    `json:"image_url"`
+	EnrollmentCode string    `json:"enrollment_code"`
+	StudentCount   int       `json:"student_count"`
+	CreatedAt      time.Time `json:"created_at"`
+}

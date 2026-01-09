@@ -143,3 +143,21 @@ func (r *Rest) GetCourseDetails(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "success to get course details", result)
 }
+
+func (r *Rest) GetMyTeachingCourses(c *gin.Context) {
+	var userID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			userID = u.ElearningUserID
+		}
+	}
+
+	result, err := r.service.Course.GetMyTeachingCourses(userID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to get my teaching courses", result)
+}
