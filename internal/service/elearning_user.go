@@ -35,7 +35,7 @@ type ELearningUserService struct {
 	teamRepo      repository.ITeamRepository
 }
 
-func NewELearningUserService(elearningRepo repository.IELearningUserRepository, otpRepo repository.IOtpRepository, bcrypt bcrypt.Interface, jwt jwt.Interface, schoolRepo repository.ISchoolRepository) IELearningUserService {
+func NewELearningUserService(elearningRepo repository.IELearningUserRepository, otpRepo repository.IOtpRepository, bcrypt bcrypt.Interface, jwt jwt.Interface, schoolRepo repository.ISchoolRepository, teamRepo repository.ITeamRepository) IELearningUserService {
 	return &ELearningUserService{
 		db:            mariadb.Connection,
 		elearningRepo: elearningRepo,
@@ -43,6 +43,7 @@ func NewELearningUserService(elearningRepo repository.IELearningUserRepository, 
 		bcrypt:        bcrypt,
 		jwt:           jwt,
 		schoolRepo:    schoolRepo,
+		teamRepo:      teamRepo,
 	}
 }
 
