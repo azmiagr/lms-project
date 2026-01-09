@@ -1,6 +1,7 @@
 package service
 
 import (
+	"log"
 	"mime/multipart"
 	"stuudi/entity"
 	"stuudi/internal/repository"
@@ -23,6 +24,7 @@ type ICourseService interface {
 	GetCourseDetails(userID, courseID uuid.UUID) (*model.CourseDetailResponse, error)
 	GetMyTeachingCourses(teacherID uuid.UUID) (*model.MyTeachingCoursesResponse, error)
 	AddCoTeacher(currentTeacherID uuid.UUID, courseID uuid.UUID, param *model.AddCoTeacherRequest) (*model.AddCoTeacherResponse, error)
+	UpdateCourse(teacherID uuid.UUID, courseID uuid.UUID, file *multipart.FileHeader, param *model.UpdateCourseRequest) (*model.UpdateCourseResponse, error)
 }
 
 type CourseService struct {
@@ -549,5 +551,72 @@ func (s *CourseService) AddCoTeacher(currentTeacherID, courseID uuid.UUID, param
 		Name:      targetTeacher.FirstName + " " + targetTeacher.LastName,
 		Email:     targetTeacher.Email,
 		AddedAt:   time.Now(),
+	}, nil
+}
+
+func (s *CourseService) UpdateCourse(teacherID, courseID uuid.UUID, file *multipart.FileHeader, param *model.UpdateCourseRequest) (*model.UpdateCourseResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, courseID, teacherID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check if user is teaching")
+	}
+	if !isTeaching {
+		return nil, apperrors.Forbidden("you are not teaching this course")
+	}
+
+	course, err := s.courseRepo.GetCourse(tx, model.GetCourse{
+		CourseID: courseID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("course not found")
+		}
+		return nil, apperrors.InternalServer("failed to get course details")
+	}
+
+	if param.Name == nil && param.Description == nil && file == nil {
+		return nil, apperrors.BadRequest("at least one field must be provided for update")
+	}
+
+	if param.Name != nil {
+		course.Name = *param.Name
+	}
+	if param.Description != nil {
+		course.Description = *param.Description
+	}
+
+	if file != nil {
+		if course.ImageURL != "" {
+			err := s.supabase.DeleteFile(course.ImageURL)
+			if err != nil {
+				log.Printf("failed to delete old image: %v", err)
+			}
+		}
+		imageUrl, err := s.supabase.UploadFile(file)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to upload image")
+		}
+		course.ImageURL = imageUrl
+	}
+
+	err = s.courseRepo.UpdateCourse(tx, course)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to update course")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.UpdateCourseResponse{
+		CourseID:       courseID,
+		Name:           course.Name,
+		Description:    course.Description,
+		ImageURL:       course.ImageURL,
+		EnrollmentCode: course.EnrollmentCode,
+		UpdatedAt:      time.Now(),
 	}, nil
 }

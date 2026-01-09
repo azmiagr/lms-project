@@ -23,6 +23,7 @@ type ICourseRepository interface {
 	GetCourse(tx *gorm.DB, param model.GetCourse) (*entity.Course, error)
 	GetTeachingCourses(tx *gorm.DB, teacherID uuid.UUID) ([]*entity.Course, error)
 	IsUserTeaching(tx *gorm.DB, courseID, userID uuid.UUID) (bool, error)
+	UpdateCourse(tx *gorm.DB, course *entity.Course) error
 }
 
 type CourseRepository struct {
@@ -241,4 +242,13 @@ func (r *CourseRepository) IsUserTeaching(tx *gorm.DB, courseID, userID uuid.UUI
 	}
 
 	return count > 0, nil
+}
+
+func (r *CourseRepository) UpdateCourse(tx *gorm.DB, course *entity.Course) error {
+	err := tx.Save(course).Error
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
