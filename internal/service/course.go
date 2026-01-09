@@ -21,6 +21,7 @@ type ICourseService interface {
 	EnrollCourse(userID uuid.UUID, param *model.EnrollCourseRequest) (*model.EnrollCourseResponse, error)
 	GetMyEnrolledCourses(userID uuid.UUID) (*model.MyEnrolledCourseResponse, error)
 	GetCourseDetails(userID, courseID uuid.UUID) (*model.CourseDetailResponse, error)
+	GetMyTeachingCourses(teacherID uuid.UUID) (*model.MyTeachingCoursesResponse, error)
 }
 
 type CourseService struct {
@@ -412,4 +413,37 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 		LastAccessed:      nil,
 	}, nil
 
+}
+
+func (s *CourseService) GetMyTeachingCourses(teacherID uuid.UUID) (*model.MyTeachingCoursesResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	courses, err := s.courseRepo.GetTeachingCourses(tx, teacherID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get teaching courses")
+	}
+
+	var teachingCourses []model.TeachingCourseCard
+	for _, course := range courses {
+		studentCount, err := s.courseRepo.CountEnrolledStudents(tx, course.CourseID)
+		if err != nil {
+			studentCount = 0
+		}
+
+		teachingCourses = append(teachingCourses, model.TeachingCourseCard{
+			CourseID:       course.CourseID,
+			Name:           course.Name,
+			Description:    course.Description,
+			ImageURL:       course.ImageURL,
+			EnrollmentCode: course.EnrollmentCode,
+			StudentCount:   studentCount,
+			CreatedAt:      course.CreatedAt,
+		})
+	}
+
+	return &model.MyTeachingCoursesResponse{
+		Courses: teachingCourses,
+		Total:   len(teachingCourses),
+	}, nil
 }
