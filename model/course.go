@@ -160,3 +160,17 @@ type AddCoTeacherResponse struct {
 	Email     string    `json:"email"`
 	AddedAt   time.Time `json:"added_at"`
 }
+
+type UpdateCourseRequest struct {
+	Name        *string `form:"name"`
+	Description *string `form:"description"`
+}
+
+type UpdateCourseResponse struct {
+	CourseID       uuid.UUID `json:"course_id"`
+	Name           string    `json:"name"`
+	Description    string    `json:"description"`
+	ImageURL       string    `json:"image_url"`
+	EnrollmentCode string    `json:"enrollment_code"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
