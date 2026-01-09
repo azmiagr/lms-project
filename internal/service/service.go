@@ -23,6 +23,6 @@ func NewService(repo *repository.Repository, bcrypt bcrypt.Interface, jwt jwt.In
 		Province:      NewProvinceService(repo.Province),
 		City:          NewCityService(repo.City),
 		Team:          NewTeamService(repo.ELearningUser, repo.Team, repo.TeamMember, repo.School),
-		Course:        NewCourseService(repo.Course, supabase),
+		Course:        NewCourseService(repo.Course, supabase, repo.Topic, repo.Content, repo.Exam),
 	}
 }
