@@ -76,3 +76,60 @@ type EnrolledCourseCard struct {
 	EnrolledAt         time.Time `json:"enrolled_at"`
 	IsCompleted        bool      `json:"is_completed"`
 }
+
+type CourseDetailResponse struct {
+	CourseID          uuid.UUID           `json:"course_id"`
+	Name              string              `json:"name"`
+	Description       string              `json:"description"`
+	ImageURL          string              `json:"image_url"`
+	Progress          ProgressInfo        `json:"progress"`
+	Topics            []TopicWithContents `json:"topics"`
+	Exam              *ExamInfo           `json:"exam"`
+	Teachers          []UserInfo          `json:"teachers"`
+	Participants      []UserInfo          `json:"participants"`
+	TotalParticipants int                 `json:"total_participants"`
+	LastAccessed      *time.Time          `json:"last_accessed"`
+}
+
+type ProgressInfo struct {
+	CurrentExp int     `json:"current_exp"`
+	TotalExp   int     `json:"total_exp"`
+	Percentage float64 `json:"percentage"`
+}
+
+type TopicWithContents struct {
+	TopicID     uuid.UUID     `json:"topic_id"`
+	Title       string        `json:"title"`
+	Description string        `json:"description"`
+	Sequence    int           `json:"sequence"`
+	Status      string        `json:"status"`
+	Contents    []ContentInfo `json:"contents"`
+}
+
+type ContentInfo struct {
+	ContentID   uuid.UUID `json:"content_id"`
+	Title       string    `json:"title"`
+	Type        string    `json:"type"`
+	Sequence    int       `json:"sequence"`
+	IsCompleted bool      `json:"is_completed"`
+}
+
+type UserInfo struct {
+	UserID uuid.UUID `json:"user_id"`
+	Name   string    `json:"name"`
+}
+
+type ExamInfo struct {
+	ExamID       uuid.UUID `json:"exam_id"`
+	Title        string    `json:"title"`
+	Descriptipn  string    `json:"descriptipn"`
+	Duration     int       `json:"duration"`
+	PassingScore int       `json:"passing_score"`
+	Status       string    `json:"status"`
+	UserScore    *int      `json:"user_score"`
+	AttemptsLeft int       `json:"attempts_left"`
+}
+
+type GetCourse struct {
+	CourseID uuid.UUID `json:"-"`
+}
