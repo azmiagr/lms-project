@@ -52,6 +52,7 @@ func (r *Rest) MountEndpoint() {
 	teacher.GET("/courses", r.GetMyTeachingCourses)
 	teacher.POST("/add-course", r.CreateCourse)
 	teacher.POST("/courses/:courseID/add-teacher", r.AddCoTeacher)
+	teacher.PATCH("/courses/:courseID", r.UpdateCourse)
 
 	student := baseURL.Group("/student")
 	student.Use(r.middleware.AuthenticateELearningUser)
