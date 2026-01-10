@@ -20,6 +20,7 @@ func Migrate(db *gorm.DB) error {
 		&entity.TeamMember{},
 		&entity.Course{},
 		&entity.Exam{},
+		&entity.CourseEnrollment{},
 		&entity.Topic{},
 		&entity.Content{},
 		&entity.Question{},
