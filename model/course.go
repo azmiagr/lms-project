@@ -174,3 +174,32 @@ type UpdateCourseResponse struct {
 	EnrollmentCode string    `json:"enrollment_code"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }
+
+type GetEnrolledStudentRequest struct {
+	Page    int `form:"page"`
+	PerPage int `form:"per_page"`
+}
+
+type GetEnrolledStudentResponse struct {
+	Students   []EnrolledStudentInfo
+	Pagination PaginationMetadata
+}
+
+type EnrolledStudentInfo struct {
+	StudentID  uuid.UUID `json:"student_id"`
+	Name       string    `json:"name"`
+	Email      string    `json:"email"`
+	Team       *TeamInfo `json:"team"`
+	EnrolledAt time.Time `json:"enrolled_at"`
+}
+type TeamInfo struct {
+	TeamID      uuid.UUID    `json:"team_id"`
+	TeamName    string       `json:"team_name"`
+	MemberCount int          `json:"member_count"`
+	Members     []MemberInfo `json:"members"`
+}
+type MemberInfo struct {
+	MemberID uuid.UUID `json:"member_id"`
+	Name     string    `json:"name"`
+	Role     string    `json:"role"`
+}
