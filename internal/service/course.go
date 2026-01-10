@@ -25,6 +25,7 @@ type ICourseService interface {
 	GetMyTeachingCourses(teacherID uuid.UUID) (*model.MyTeachingCoursesResponse, error)
 	AddCoTeacher(currentTeacherID uuid.UUID, courseID uuid.UUID, param *model.AddCoTeacherRequest) (*model.AddCoTeacherResponse, error)
 	UpdateCourse(teacherID uuid.UUID, courseID uuid.UUID, file *multipart.FileHeader, param *model.UpdateCourseRequest) (*model.UpdateCourseResponse, error)
+	DeleteCourse(teacherID uuid.UUID, courseID uuid.UUID) error
 }
 
 type CourseService struct {
@@ -619,4 +620,47 @@ func (s *CourseService) UpdateCourse(teacherID, courseID uuid.UUID, file *multip
 		EnrollmentCode: course.EnrollmentCode,
 		UpdatedAt:      time.Now(),
 	}, nil
+}
+
+func (s *CourseService) DeleteCourse(teacherID, courseID uuid.UUID) error {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, courseID, teacherID)
+	if err != nil {
+		return apperrors.InternalServer("failed to check if user is teaching")
+	}
+
+	if !isTeaching {
+		return apperrors.Forbidden("you are not teaching this course")
+	}
+
+	course, err := s.courseRepo.GetCourse(tx, model.GetCourse{
+		CourseID: courseID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return apperrors.NotFound("course not found")
+		}
+		return apperrors.InternalServer("failed to get course details")
+	}
+
+	err = s.courseRepo.DeleteCourse(tx, courseID)
+	if err != nil {
+		return apperrors.InternalServer("failed to delete course")
+	}
+
+	if course.ImageURL != "" {
+		err := s.supabase.DeleteFile(course.ImageURL)
+		if err != nil {
+			log.Printf("failed to delete old image: %v", err)
+		}
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return nil
 }
