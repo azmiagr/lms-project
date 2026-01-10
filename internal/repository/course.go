@@ -24,6 +24,7 @@ type ICourseRepository interface {
 	GetTeachingCourses(tx *gorm.DB, teacherID uuid.UUID) ([]*entity.Course, error)
 	IsUserTeaching(tx *gorm.DB, courseID, userID uuid.UUID) (bool, error)
 	UpdateCourse(tx *gorm.DB, course *entity.Course) error
+	DeleteCourse(tx *gorm.DB, courseID uuid.UUID) error
 }
 
 type CourseRepository struct {
@@ -246,6 +247,25 @@ func (r *CourseRepository) IsUserTeaching(tx *gorm.DB, courseID, userID uuid.UUI
 
 func (r *CourseRepository) UpdateCourse(tx *gorm.DB, course *entity.Course) error {
 	err := tx.Save(course).Error
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *CourseRepository) DeleteCourse(tx *gorm.DB, courseID uuid.UUID) error {
+	err := tx.Exec("DELETE FROM course_enrollment WHERE course_id = ?", courseID).Error
+	if err != nil {
+		return err
+	}
+
+	err = tx.Exec("DELETE FROM course_teaching WHERE course_id = ?", courseID).Error
+	if err != nil {
+		return err
+	}
+
+	err = tx.Delete(&entity.Course{}, courseID).Error
 	if err != nil {
 		return err
 	}
