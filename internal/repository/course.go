@@ -3,6 +3,7 @@ package repository
 import (
 	"stuudi/entity"
 	"stuudi/model"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -25,6 +26,8 @@ type ICourseRepository interface {
 	IsUserTeaching(tx *gorm.DB, courseID, userID uuid.UUID) (bool, error)
 	UpdateCourse(tx *gorm.DB, course *entity.Course) error
 	DeleteCourse(tx *gorm.DB, courseID uuid.UUID) error
+	GetEnrolledStudents(tx *gorm.DB, courseID uuid.UUID, page, perPage int) ([]*entity.ELearningUser, int, error)
+	GetEnrollmentDate(tx *gorm.DB, courseID, studentID uuid.UUID) (time.Time, error)
 }
 
 type CourseRepository struct {
@@ -271,4 +274,44 @@ func (r *CourseRepository) DeleteCourse(tx *gorm.DB, courseID uuid.UUID) error {
 	}
 
 	return nil
+}
+
+func (r *CourseRepository) GetEnrolledStudents(tx *gorm.DB, courseID uuid.UUID, page, perPage int) ([]*entity.ELearningUser, int, error) {
+	var total int64
+	var students []*entity.ELearningUser
+
+	err := tx.Table("course_enrollment").
+		Where("course_id = ?", courseID).
+		Count(&total).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	offset := (page - 1) * perPage
+	err = tx.Table("e_learning_users").
+		Select("e_learning_users.*").
+		Joins("JOIN course_enrollment ON e_learning_users.elearning_user_id = course_enrollment.elearning_user_id").
+		Where("course_enrollment.course_id = ?", courseID).
+		Preload("Team.TeamMembers").
+		Order("course_enrollment.created_at DESC").
+		Limit(perPage).
+		Offset(offset).
+		Find(&students).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return students, int(total), nil
+}
+
+func (r *CourseRepository) GetEnrollmentDate(tx *gorm.DB, courseID, studentID uuid.UUID) (time.Time, error) {
+	var enrollment entity.CourseEnrollment
+
+	err := tx.Where("course_id = ? AND elearning_user_id = ?", courseID, studentID).
+		First(&enrollment).Error
+	if err != nil {
+		return time.Time{}, err
+	}
+
+	return enrollment.CreatedAt, nil
 }
