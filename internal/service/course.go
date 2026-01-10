@@ -26,6 +26,7 @@ type ICourseService interface {
 	AddCoTeacher(currentTeacherID uuid.UUID, courseID uuid.UUID, param *model.AddCoTeacherRequest) (*model.AddCoTeacherResponse, error)
 	UpdateCourse(teacherID uuid.UUID, courseID uuid.UUID, file *multipart.FileHeader, param *model.UpdateCourseRequest) (*model.UpdateCourseResponse, error)
 	DeleteCourse(teacherID uuid.UUID, courseID uuid.UUID) error
+	GetEnrolledStudents(teacherID, courseID uuid.UUID, param *model.GetEnrolledStudentRequest) (*model.GetEnrolledStudentResponse, error)
 }
 
 type CourseService struct {
@@ -663,4 +664,105 @@ func (s *CourseService) DeleteCourse(teacherID, courseID uuid.UUID) error {
 	}
 
 	return nil
+}
+
+func (s *CourseService) GetEnrolledStudents(teacherID, courseID uuid.UUID, param *model.GetEnrolledStudentRequest) (*model.GetEnrolledStudentResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, courseID, teacherID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check teaching status")
+	}
+	if !isTeaching {
+		return nil, apperrors.Forbidden("you are not teaching this course")
+	}
+
+	_, err = s.courseRepo.GetCourse(tx, model.GetCourse{CourseID: courseID})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("course not found")
+		}
+		return nil, apperrors.InternalServer("failed to get course")
+	}
+
+	page, perPage := s.normalizePagination(param.Page, param.PerPage)
+
+	students, total, err := s.courseRepo.GetEnrolledStudents(tx, courseID, page, perPage)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get enrolled students")
+	}
+
+	studentInfos := make([]model.EnrolledStudentInfo, 0, len(students))
+	for _, student := range students {
+		enrolledAt, _ := s.courseRepo.GetEnrollmentDate(tx, courseID, student.ElearningUserID)
+
+		studentInfos = append(studentInfos, model.EnrolledStudentInfo{
+			StudentID:  student.ElearningUserID,
+			Name:       student.FirstName + " " + student.LastName,
+			Email:      student.Email,
+			Team:       s.buildTeamInfo(student),
+			EnrolledAt: enrolledAt,
+		})
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.GetEnrolledStudentResponse{
+		Students:   studentInfos,
+		Pagination: s.buildPagination(page, perPage, total),
+	}, nil
+}
+
+func (s *CourseService) normalizePagination(page, perPage int) (int, int) {
+	if page < 1 {
+		page = 1
+	}
+	if perPage < 1 {
+		perPage = 20
+	}
+	if perPage > 100 {
+		perPage = 100
+	}
+	return page, perPage
+}
+
+func (s *CourseService) buildTeamInfo(student *entity.ELearningUser) *model.TeamInfo {
+	if student.Team.TeamID == uuid.Nil {
+		return nil
+	}
+
+	memberInfos := make([]model.MemberInfo, 0, len(student.Team.TeamMembers))
+	for _, member := range student.Team.TeamMembers {
+		role := "member"
+		if member.TeamMemberID == student.ElearningUserID {
+			role = "leader"
+		}
+
+		memberInfos = append(memberInfos, model.MemberInfo{
+			MemberID: member.TeamMemberID,
+			Name:     member.Name,
+			Role:     role,
+		})
+	}
+
+	return &model.TeamInfo{
+		TeamID:      student.Team.TeamID,
+		TeamName:    student.Team.Name,
+		MemberCount: len(memberInfos),
+		Members:     memberInfos,
+	}
+}
+
+func (s *CourseService) buildPagination(page, perPage, total int) model.PaginationMetadata {
+	totalPages := (total + perPage - 1) / perPage
+	return model.PaginationMetadata{
+		CurrentPage: page,
+		PerPage:     perPage,
+		TotalItems:  total,
+		TotalPages:  totalPages,
+	}
 }
