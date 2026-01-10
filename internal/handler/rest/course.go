@@ -226,3 +226,28 @@ func (r *Rest) UpdateCourse(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "success to update course", result)
 }
+
+func (r *Rest) DeleteCourse(c *gin.Context) {
+	var teacherID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			teacherID = u.ElearningUserID
+		}
+	}
+
+	courseIDStr := c.Param("courseID")
+	courseID, err := uuid.Parse(courseIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid course ID", err)
+		return
+	}
+
+	err = r.service.Course.DeleteCourse(teacherID, courseID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to delete course", nil)
+}
