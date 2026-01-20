@@ -1,0 +1,195 @@
+package model
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type CreateContentRequest struct {
+	Title string `json:"title" binding:"required"`
+}
+
+type AddTextBlockRequest struct {
+	TextContent string `json:"text_content" binding:"required"`
+}
+
+type AddMediaBlockRequest struct {
+	MediaType  string `form:"media_type" binding:"required,oneof=image video youtube"`
+	YoutubeURL string `form:"youtube_url"`
+}
+
+type AddQuizBlockRequest struct {
+	Question     string              `json:"question" binding:"required"`
+	QuestionType string              `json:"question_type" binding:"required"`
+	Points       int                 `json:"points" binding:"required"`
+	Options      []QuizOptionRequest `json:"options" binding:"required,min=2"`
+}
+
+type QuizOptionRequest struct {
+	Text      string `json:"text" binding:"required"`
+	IsCorrect bool   `json:"is_correct"`
+}
+
+type ContentResponse struct {
+	ContentID uuid.UUID `json:"content_id"`
+	Title     string    `json:"title"`
+}
+
+type TextBlockResponse struct {
+	BlockID     uuid.UUID `json:"block_id"`
+	Type        string    `json:"type"`
+	Sequence    int       `json:"sequence"`
+	TextContent string    `json:"text_content"`
+}
+
+type MediaBlockResponse struct {
+	BlockID   uuid.UUID `json:"block_id"`
+	Type      string    `json:"type"`
+	Sequence  int       `json:"sequence"`
+	MediaType string    `json:"media_type"`
+	MediaURL  string    `json:"media_url"`
+}
+
+type QuizBlockResponse struct {
+	BlockID    uuid.UUID `json:"block_id"`
+	Type       string    `json:"type"`
+	Sequence   int       `json:"sequence"`
+	QuestionID uuid.UUID `json:"question_id"`
+}
+
+type ContentParam struct {
+	ContentID uuid.UUID `json:"-"`
+}
+
+type UpdateContentRequest struct {
+	Title *string `json:"title"`
+}
+type UpdateContentResponse struct {
+	ContentID uuid.UUID `json:"content_id"`
+	Title     string    `json:"title"`
+	Sequence  int       `json:"sequence"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type ReorderBlocksRequest struct {
+	BlockOrders []BlockOrder `json:"block_orders" binding:"required,min=1"`
+}
+type BlockOrder struct {
+	BlockID  uuid.UUID `json:"block_id" binding:"required"`
+	Sequence int       `json:"sequence" binding:"required,min=1"`
+}
+
+type ReorderBlocksResponse struct {
+	ContentID     uuid.UUID `json:"content_id"`
+	BlocksUpdated int       `json:"blocks_updated"`
+}
+
+type ReorderContentsRequest struct {
+	ContentOrders []ContentOrder `json:"content_orders" binding:"required,min=1"`
+}
+
+type ContentOrder struct {
+	ContentID uuid.UUID `json:"content_id" binding:"required"`
+	Sequence  int       `json:"sequence" binding:"required,min=1"`
+}
+
+type ReorderContentsResponse struct {
+	TopicID         uuid.UUID `json:"topic_id"`
+	ContentsUpdated int       `json:"contents_updated"`
+}
+
+type UpdateTextBlockRequest struct {
+	TextContent string `json:"text_content" binding:"required"`
+}
+
+type UpdateTextBlockResponse struct {
+	BlockID     uuid.UUID `json:"block_id"`
+	Type        string    `json:"type"`
+	TextContent string    `json:"text_content"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type UpdateMediaBlockRequest struct {
+	MediaType  string `form:"media_type" binding:"required,oneof=image video youtube"`
+	YoutubeURL string `form:"youtube_url"`
+}
+
+type UpdateMediaBlockResponse struct {
+	BlockID   uuid.UUID `json:"block_id"`
+	Type      string    `json:"type"`
+	MediaType string    `json:"media_type"`
+	MediaURL  string    `json:"media_url"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type UpdateQuizBlockRequest struct {
+	Question     string              `json:"question" binding:"required"`
+	QuestionType string              `json:"question_type" binding:"required"`
+	Points       int                 `json:"points" binding:"required"`
+	Options      []QuizOptionRequest `json:"options" binding:"required,min=2"`
+}
+
+type UpdateQuizBlockResponse struct {
+	BlockID    uuid.UUID `json:"block_id"`
+	Type       string    `json:"type"`
+	QuestionID uuid.UUID `json:"question_id"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type GetContentBlock struct {
+	ContentBlockID uuid.UUID `json:"-"`
+}
+
+type GetContentDetailsResponse struct {
+	ContentID   uuid.UUID     `json:"content_id"`
+	Title       string        `json:"title"`
+	Type        string        `json:"type"`
+	Sequence    int           `json:"sequence"`
+	TopicID     uuid.UUID     `json:"topic_id"`
+	TopicName   string        `json:"topic_name"`
+	IsCompleted bool          `json:"is_completed"`
+	Blocks      []BlockDetail `json:"blocks"`
+}
+type BlockDetail struct {
+	BlockID     uuid.UUID        `json:"block_id"`
+	Type        string           `json:"type"`
+	Sequence    int              `json:"sequence"`
+	TextContent string           `json:"text_content,omitempty"`
+	MediaType   string           `json:"media_type,omitempty"`
+	MediaURL    string           `json:"media_url,omitempty"`
+	Questions   []QuestionDetail `json:"questions,omitempty"`
+}
+type QuestionDetail struct {
+	QuestionID   uuid.UUID      `json:"question_id"`
+	QuestionText string         `json:"question_text"`
+	QuestionType string         `json:"question_type"`
+	Points       int            `json:"points"`
+	Options      []OptionDetail `json:"options"`
+}
+type OptionDetail struct {
+	OptionID   uuid.UUID `json:"option_id"`
+	OptionText string    `json:"option_text"`
+	Sequence   int       `json:"sequence"`
+}
+
+type AddQuestionRequest struct {
+	QuestionText string              `json:"question_text" binding:"required"`
+	QuestionType string              `json:"question_type" binding:"required,oneof=single multiple"`
+	Points       int                 `json:"points" binding:"required,min=1"`
+	Options      []QuizOptionRequest `json:"options" binding:"required,min=2"`
+}
+
+type AddQuestionResponse struct {
+	QuestionID   uuid.UUID      `json:"question_id"`
+	QuestionText string         `json:"question_text"`
+	QuestionType string         `json:"question_type"`
+	Points       int            `json:"points"`
+	Options      []OptionDetail `json:"options"`
+}
+
+type MarkCompleteResponse struct {
+	ContentID   uuid.UUID  `json:"content_id"`
+	IsCompleted bool       `json:"is_completed"`
+	CompletedAt *time.Time `json:"completed_at"`
+}

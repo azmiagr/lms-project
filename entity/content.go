@@ -19,4 +19,5 @@ type Content struct {
 	QuizAttempts      []QuizAttempts    `json:"quiz_attempts" gorm:"foreignKey:ContentID;constraint:onDelete:CASCADE"`
 	ContentProgresses []ContentProgress `json:"content_progresses" gorm:"foreignKey:ContentID;constraint:onDelete:CASCADE"`
 	Questions         []Question        `json:"questions" gorm:"foreignKey:ContentID;constraint:onDelete:CASCADE"`
+	ContentBlocks     []ContentBlock    `json:"content_blocks" gorm:"foreignKey:ContentID;constraint:onDelete:CASCADE"`
 }

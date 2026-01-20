@@ -54,7 +54,7 @@ func (r *ELearningUserRepository) GetELearningRoleByName(tx *gorm.DB, roleName s
 
 func (r *ELearningUserRepository) GetELearningRole(tx *gorm.DB, param model.UserParam) (*entity.ELearningRole, error) {
 	var role entity.ELearningRole
-	err := tx.Where(&param).First(&role).Error
+	err := tx.Where("role_id = ?", param.RoleID).First(&role).Error
 	if err != nil {
 		return nil, err
 	}

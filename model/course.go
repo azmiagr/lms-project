@@ -97,15 +97,6 @@ type ProgressInfo struct {
 	Percentage float64 `json:"percentage"`
 }
 
-type TopicWithContents struct {
-	TopicID     uuid.UUID     `json:"topic_id"`
-	Title       string        `json:"title"`
-	Description string        `json:"description"`
-	Sequence    int           `json:"sequence"`
-	Status      string        `json:"status"`
-	Contents    []ContentInfo `json:"contents"`
-}
-
 type ContentInfo struct {
 	ContentID   uuid.UUID `json:"content_id"`
 	Title       string    `json:"title"`
