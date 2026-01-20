@@ -2,14 +2,21 @@ package repository
 
 import (
 	"stuudi/entity"
+	"stuudi/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 type IContentRepository interface {
+	CreateContent(tx *gorm.DB, content *entity.Content) error
+	GetContent(tx *gorm.DB, param model.ContentParam) (*entity.Content, error)
 	GetContentByTopicID(tx *gorm.DB, topicID uuid.UUID) ([]*entity.Content, error)
 	GetCompletedContentIDs(tx *gorm.DB, userID uuid.UUID, contentIDs []uuid.UUID) ([]uuid.UUID, error)
+	GetNextSequence(tx *gorm.DB, topicID uuid.UUID) (int, error)
+	UpdateContent(tx *gorm.DB, content *entity.Content) error
+	DeleteContent(tx *gorm.DB, contentID uuid.UUID) error
+	UpdateContentSequence(tx *gorm.DB, contentID uuid.UUID, sequence int) error
 }
 
 type ContentRepository struct {
@@ -18,6 +25,27 @@ type ContentRepository struct {
 
 func NewContentRepository(db *gorm.DB) IContentRepository {
 	return &ContentRepository{db: db}
+}
+
+func (r *ContentRepository) CreateContent(tx *gorm.DB, content *entity.Content) error {
+	err := tx.Create(content).Error
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *ContentRepository) GetContent(tx *gorm.DB, param model.ContentParam) (*entity.Content, error) {
+	var content entity.Content
+	err := tx.Where(&param).
+		First(&content).
+		Error
+	if err != nil {
+		return nil, err
+	}
+
+	return &content, nil
 }
 
 func (r *ContentRepository) GetContentByTopicID(tx *gorm.DB, topicID uuid.UUID) ([]*entity.Content, error) {
@@ -45,4 +73,44 @@ func (r *ContentRepository) GetCompletedContentIDs(tx *gorm.DB, userID uuid.UUID
 	}
 
 	return completedIDs, nil
+}
+
+func (r *ContentRepository) GetNextSequence(tx *gorm.DB, topicID uuid.UUID) (int, error) {
+	var maxSeq int
+	err := tx.Model(&entity.Content{}).
+		Where("topic_id = ?", topicID).
+		Select("COALESCE(MAX(sequence), 0)").
+		Scan(&maxSeq).
+		Error
+	if err != nil {
+		return 0, err
+	}
+
+	return maxSeq + 1, nil
+}
+
+func (r *ContentRepository) UpdateContent(tx *gorm.DB, content *entity.Content) error {
+	err := tx.Save(content).Error
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (r *ContentRepository) DeleteContent(tx *gorm.DB, contentID uuid.UUID) error {
+	err := tx.Where("content_id = ?", contentID).Delete(&entity.Content{}).Error
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (r *ContentRepository) UpdateContentSequence(tx *gorm.DB, contentID uuid.UUID, sequence int) error {
+	err := tx.Model(&entity.Content{}).
+		Where("content_id = ?", contentID).
+		Update("sequence", sequence).Error
+	if err != nil {
+		return err
+	}
+	return nil
 }
