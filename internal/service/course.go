@@ -187,8 +187,15 @@ func (s *CourseService) EnrollCourse(userID uuid.UUID, param *model.EnrollCourse
 		return nil, apperrors.InternalServer("failed to get course by enrollment code")
 	}
 
-	role, err := s.elearningUserRepo.GetELearningRole(tx, model.UserParam{
+	elearningUser, err := s.elearningUserRepo.GetELearningUser(tx, model.UserParam{
 		ElearningUserID: userID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get user")
+	}
+
+	role, err := s.elearningUserRepo.GetELearningRole(tx, model.UserParam{
+		RoleID: elearningUser.RoleID,
 	})
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to get user role")
@@ -326,7 +333,7 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 			completedMap[id] = true
 		}
 
-		var contentInfos []model.ContentInfo
+		var contentInfos []model.ContentSummary
 		topicCompletedCount := 0
 		for _, content := range contents {
 			isCompleted := completedMap[content.ContentID]
@@ -336,7 +343,7 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 			}
 			totalContent++
 
-			contentInfos = append(contentInfos, model.ContentInfo{
+			contentInfos = append(contentInfos, model.ContentSummary{
 				ContentID:   content.ContentID,
 				Title:       content.Title,
 				Type:        content.Type,
