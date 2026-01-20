@@ -128,7 +128,7 @@ func (r *Rest) GetCourseDetails(c *gin.Context) {
 		}
 	}
 
-	courseIDStr := c.Param("course_id")
+	courseIDStr := c.Param("courseID")
 	courseID, err := uuid.Parse(courseIDStr)
 	if err != nil {
 		response.Error(c, http.StatusBadRequest, "invalid course ID", err)
