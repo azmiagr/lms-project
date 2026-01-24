@@ -2,6 +2,7 @@ package repository
 
 import (
 	"stuudi/entity"
+	"stuudi/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -11,6 +12,7 @@ type IQuestionRepository interface {
 	CreateQuestion(tx *gorm.DB, question *entity.Question) error
 	UpdateQuestion(tx *gorm.DB, question *entity.Question) error
 	DeleteQuestion(tx *gorm.DB, questionID uuid.UUID) error
+	GetQuestion(tx *gorm.DB, param model.QuestionParam) (*entity.Question, error)
 	GetNextSequence(tx *gorm.DB, contentID uuid.UUID) (int, error)
 }
 
@@ -58,4 +60,13 @@ func (r *QuestionRepository) GetNextSequence(tx *gorm.DB, contentID uuid.UUID) (
 	}
 
 	return maxSequence + 1, nil
+}
+
+func (r *QuestionRepository) GetQuestion(tx *gorm.DB, param model.QuestionParam) (*entity.Question, error) {
+	var question *entity.Question
+	err := tx.Where(&param).Preload("Options").First(&question).Error
+	if err != nil {
+		return nil, err
+	}
+	return question, nil
 }
