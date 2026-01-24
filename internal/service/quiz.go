@@ -235,17 +235,29 @@ func (s *QuizService) AddQuestionToQuiz(teacherID, contentID uuid.UUID, param *m
 		return nil, apperrors.InternalServer("failed to create question")
 	}
 
+	if param.QuestionType == "matching" {
+		return s.createMatchingQuestion(tx, question, param)
+	} else {
+		return s.createRegulerQuestion(tx, question, param)
+	}
+
+}
+
+func (s *QuizService) createRegulerQuestion(tx *gorm.DB, question *entity.Question, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
 	var optionDetails []model.OptionDetail
+
 	for i, opt := range param.Options {
 		option := &entity.Option{
-			OptionID:   uuid.New(),
-			QuestionID: question.QuestionID,
-			OptionText: opt.Text,
-			IsCorrect:  &opt.IsCorrect,
-			Sequence:   i + 1,
+			OptionID:     uuid.New(),
+			QuestionID:   question.QuestionID,
+			OptionText:   opt.Text,
+			IsCorrect:    &opt.IsCorrect,
+			Side:         nil,
+			MatchingPair: nil,
+			Sequence:     i + 1,
 		}
 
-		err = s.optionRepo.CreateOption(tx, option)
+		err := s.optionRepo.CreateOption(tx, option)
 		if err != nil {
 			return nil, apperrors.InternalServer("failed to create option")
 		}
@@ -257,7 +269,7 @@ func (s *QuizService) AddQuestionToQuiz(teacherID, contentID uuid.UUID, param *m
 		})
 	}
 
-	err = tx.Commit().Error
+	err := tx.Commit().Error
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to commit transaction")
 	}
@@ -271,5 +283,68 @@ func (s *QuizService) AddQuestionToQuiz(teacherID, contentID uuid.UUID, param *m
 		Explanation:  question.Explanation,
 		Sequence:     question.Sequence,
 		Options:      optionDetails,
+	}, nil
+}
+
+func (s *QuizService) createMatchingQuestion(tx *gorm.DB, question *entity.Question, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
+	var matchingPairDetails []model.MatchingPairDetails
+
+	for i, pair := range param.MatchingPairs {
+		pairID := uuid.New()
+		leftSide := "left"
+		rightSide := "right"
+
+		leftOption := &entity.Option{
+			OptionID:     uuid.New(),
+			QuestionID:   question.QuestionID,
+			OptionText:   pair.LeftText,
+			IsCorrect:    nil,
+			Side:         &leftSide,
+			MatchingPair: &pairID,
+			Sequence:     i + 1,
+		}
+
+		err := s.optionRepo.CreateOption(tx, leftOption)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to create left option")
+		}
+
+		rightOption := &entity.Option{
+			OptionID:     uuid.New(),
+			QuestionID:   question.QuestionID,
+			OptionText:   pair.RightText,
+			IsCorrect:    nil,
+			Side:         &rightSide,
+			MatchingPair: &pairID,
+			Sequence:     i + 1,
+		}
+
+		err = s.optionRepo.CreateOption(tx, rightOption)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to create right option")
+		}
+
+		matchingPairDetails = append(matchingPairDetails, model.MatchingPairDetails{
+			PairID:    pairID,
+			LeftText:  pair.LeftText,
+			RightText: pair.RightText,
+		})
+
+	}
+
+	err := tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.AddQuestionToQuizResponse{
+		QuestionID:    question.QuestionID,
+		QuestionText:  question.QuestionText,
+		QuestionType:  question.QuestionType,
+		Difficulty:    question.Difficulty,
+		Points:        question.Points,
+		Explanation:   question.Explanation,
+		Sequence:      question.Sequence,
+		MatchingPairs: matchingPairDetails,
 	}, nil
 }
