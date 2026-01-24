@@ -12,6 +12,7 @@ type Option struct {
 	OptionText   string     `json:"option_text" gorm:"type:text;not null"`
 	IsCorrect    *bool      `json:"is_correct" gorm:"type:boolean"`
 	MatchingPair *uuid.UUID `json:"matching_pair" gorm:"type:varchar(36);"`
+	Side         *string    `json:"side" gorm:"type:enum('left', 'right');"`
 	Sequence     int        `json:"sequence" gorm:"type:int;not null"`
 	CreatedAt    time.Time  `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt    time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
