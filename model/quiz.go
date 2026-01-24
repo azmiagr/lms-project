@@ -96,3 +96,38 @@ type StudentAttemptDetail struct {
 	StartedAt      time.Time  `json:"started_at"`
 	FinishedAt     *time.Time `json:"finished_at"`
 }
+
+type StartQuizResponse struct {
+	AttemptID      uuid.UUID         `json:"attempt_id"`
+	ContentID      uuid.UUID         `json:"content_id"`
+	ContentTitle   string            `json:"content_title"`
+	TotalQuestions int               `json:"total_questions"`
+	TimeLimitMins  *int              `json:"time_limit_minutes"`
+	PassingScore   float64           `json:"passing_score"`
+	StartedAt      time.Time         `json:"started_at"`
+	Questions      []QuestionForQuiz `json:"questions"`
+}
+
+type QuestionForQuiz struct {
+	QuestionID   uuid.UUID        `json:"question_id"`
+	QuestionText string           `json:"question_text"`
+	QuestionType string           `json:"question_type"`
+	Difficulty   string           `json:"difficulty"`
+	Points       int              `json:"points"`
+	ImageURL     *string          `json:"image_url"`
+	Sequence     int              `json:"sequence"`
+	Options      []OptionForQuiz  `json:"options,omitempty"`
+	LeftOptions  []MatchingOption `json:"left_options,omitempty"`
+	RightOptions []MatchingOption `json:"right_options,omitempty"`
+}
+
+type OptionForQuiz struct {
+	OptionID   uuid.UUID `json:"option_id"`
+	OptionText string    `json:"option_text"`
+	Sequence   int       `json:"sequence"`
+}
+
+type MatchingOption struct {
+	OptionID   uuid.UUID `json:"option_id"`
+	OptionText string    `json:"option_text"`
+}
