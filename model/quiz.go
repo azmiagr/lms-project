@@ -64,3 +64,70 @@ type MatchingPairDetails struct {
 	LeftText  string    `json:"left_text"`
 	RightText string    `json:"right_text"`
 }
+
+type UpdateQuestionRequest struct {
+	QuestionText  *string               `json:"question_text"`
+	QuestionType  *string               `json:"question_type" binding:"omitempty,oneof=single multiple matching"`
+	Difficulty    *string               `json:"difficulty" binding:"omitempty,oneof=easy medium hard"`
+	Explanation   *string               `json:"explanation"`
+	ImageURL      *string               `json:"image_url"`
+	Options       []QuizOptionRequest   `json:"options"`
+	MatchingPairs []MatchingPairRequest `json:"matching_pairs"`
+}
+
+type QuizResultResponse struct {
+	ContentID     uuid.UUID              `json:"content_id"`
+	ContentTitle  string                 `json:"content_title"`
+	TotalAttempts int                    `json:"total_attempts"`
+	AverageScore  float64                `json:"average_score"`
+	PassRate      float64                `json:"pass_rate"`
+	Attempts      []StudentAttemptDetail `json:"attempts"`
+}
+
+type StudentAttemptDetail struct {
+	AttemptID      uuid.UUID  `json:"attempt_id"`
+	StudentID      uuid.UUID  `json:"student_id"`
+	StudentName    string     `json:"student_name"`
+	StudentEmail   string     `json:"student_email"`
+	Score          int        `json:"score"`
+	TotalQuestions int        `json:"total_questions"`
+	CorrectAnswers int        `json:"correct_answers"`
+	Percentage     float64    `json:"percentage"`
+	StartedAt      time.Time  `json:"started_at"`
+	FinishedAt     *time.Time `json:"finished_at"`
+}
+
+type StartQuizResponse struct {
+	AttemptID      uuid.UUID         `json:"attempt_id"`
+	ContentID      uuid.UUID         `json:"content_id"`
+	ContentTitle   string            `json:"content_title"`
+	TotalQuestions int               `json:"total_questions"`
+	TimeLimitMins  *int              `json:"time_limit_minutes"`
+	PassingScore   float64           `json:"passing_score"`
+	StartedAt      time.Time         `json:"started_at"`
+	Questions      []QuestionForQuiz `json:"questions"`
+}
+
+type QuestionForQuiz struct {
+	QuestionID   uuid.UUID        `json:"question_id"`
+	QuestionText string           `json:"question_text"`
+	QuestionType string           `json:"question_type"`
+	Difficulty   string           `json:"difficulty"`
+	Points       int              `json:"points"`
+	ImageURL     *string          `json:"image_url"`
+	Sequence     int              `json:"sequence"`
+	Options      []OptionForQuiz  `json:"options,omitempty"`
+	LeftOptions  []MatchingOption `json:"left_options,omitempty"`
+	RightOptions []MatchingOption `json:"right_options,omitempty"`
+}
+
+type OptionForQuiz struct {
+	OptionID   uuid.UUID `json:"option_id"`
+	OptionText string    `json:"option_text"`
+	Sequence   int       `json:"sequence"`
+}
+
+type MatchingOption struct {
+	OptionID   uuid.UUID `json:"option_id"`
+	OptionText string    `json:"option_text"`
+}
