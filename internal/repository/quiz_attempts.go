@@ -8,8 +8,10 @@ import (
 )
 
 type IQuizAttemptsRepository interface {
+	CreateAttempt(tx *gorm.DB, attempt *entity.QuizAttempts) error
 	GetAttemptsByContentID(tx *gorm.DB, contentID uuid.UUID) ([]*entity.QuizAttempts, error)
 	GetAttempt(tx *gorm.DB, attemptID uuid.UUID) (*entity.QuizAttempts, error)
+	GetActiveAttempt(tx *gorm.DB, contentID, studentID uuid.UUID) (*entity.QuizAttempts, error)
 }
 
 type QuizAttemptsRepository struct {
@@ -18,6 +20,14 @@ type QuizAttemptsRepository struct {
 
 func NewQuizAttemptsRepository(db *gorm.DB) IQuizAttemptsRepository {
 	return &QuizAttemptsRepository{db: db}
+}
+
+func (r *QuizAttemptsRepository) CreateAttempt(tx *gorm.DB, attempt *entity.QuizAttempts) error {
+	err := tx.Create(attempt).Error
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
 func (r *QuizAttemptsRepository) GetAttemptsByContentID(tx *gorm.DB, contentID uuid.UUID) ([]*entity.QuizAttempts, error) {
@@ -36,6 +46,19 @@ func (r *QuizAttemptsRepository) GetAttempt(tx *gorm.DB, attemptID uuid.UUID) (*
 	err := tx.Where("attempt_id = ?", attemptID).
 		First(&attempt).Error
 	if err != nil {
+		return nil, err
+	}
+	return &attempt, nil
+}
+
+func (r *QuizAttemptsRepository) GetActiveAttempt(tx *gorm.DB, contentID, studentID uuid.UUID) (*entity.QuizAttempts, error) {
+	var attempt entity.QuizAttempts
+	err := tx.Where("content_id = ? AND elearning_user_id = ? AND finished_at IS NULL", contentID, studentID).
+		First(&attempt).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return &attempt, nil
