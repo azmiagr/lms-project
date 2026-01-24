@@ -32,22 +32,35 @@ type ConfigParam struct {
 }
 
 type AddQuestionToQuizRequest struct {
-	QuestionText string              `json:"question_text" binding:"required"`
-	QuestionType string              `json:"question_type" binding:"required,oneof=single multiple matching"`
-	Difficulty   string              `json:"difficulty" binding:"required,oneof=easy medium hard"`
-	Explanation  *string             `json:"explanation"`
-	ImageURL     *string             `json:"image_url"`
-	Options      []QuizOptionRequest `json:"options" binding:"required,min=2"`
+	QuestionText  string                `json:"question_text" binding:"required"`
+	QuestionType  string                `json:"question_type" binding:"required,oneof=single multiple matching"`
+	Difficulty    string                `json:"difficulty" binding:"required,oneof=easy medium hard"`
+	Explanation   *string               `json:"explanation"`
+	ImageURL      *string               `json:"image_url"`
+	Options       []QuizOptionRequest   `json:"options,omitempty"`
+	MatchingPairs []MatchingPairRequest `json:"matching_pairs,omitempty"`
 }
 
 type AddQuestionToQuizResponse struct {
-	QuestionID   uuid.UUID      `json:"question_id"`
-	QuestionText string         `json:"question_text"`
-	QuestionType string         `json:"question_type"`
-	Difficulty   string         `json:"difficulty"`
-	Points       int            `json:"points"`
-	Explanation  *string        `json:"explanation"`
-	ImageURL     *string        `json:"image_url"`
-	Sequence     int            `json:"sequence"`
-	Options      []OptionDetail `json:"options"`
+	QuestionID    uuid.UUID             `json:"question_id"`
+	QuestionText  string                `json:"question_text"`
+	QuestionType  string                `json:"question_type"`
+	Difficulty    string                `json:"difficulty"`
+	Points        int                   `json:"points"`
+	Explanation   *string               `json:"explanation"`
+	ImageURL      *string               `json:"image_url"`
+	Sequence      int                   `json:"sequence"`
+	Options       []OptionDetail        `json:"options,omitempty"`
+	MatchingPairs []MatchingPairDetails `json:"matching_pairs,omitempty"`
+}
+
+type MatchingPairRequest struct {
+	LeftText  string `json:"left_text" binding:"required"`
+	RightText string `json:"right_text" binding:"required"`
+}
+
+type MatchingPairDetails struct {
+	PairID    uuid.UUID `json:"pair_id"`
+	LeftText  string    `json:"left_text"`
+	RightText string    `json:"right_text"`
 }
