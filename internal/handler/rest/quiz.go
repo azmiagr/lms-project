@@ -167,3 +167,26 @@ func (r *Rest) GetQuizResults(c *gin.Context) {
 	}
 	response.Success(c, http.StatusOK, "quiz results retrieved successfully", result)
 }
+
+func (r *Rest) StartQuiz(c *gin.Context) {
+	var studentID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			studentID = u.ElearningUserID
+		}
+	}
+
+	contentIDStr := c.Param("contentID")
+	contentID, err := uuid.Parse(contentIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid content ID", err)
+		return
+	}
+	result, err := r.service.Quiz.StartQuiz(studentID, contentID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "quiz started successfully", result)
+}
