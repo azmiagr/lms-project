@@ -8,6 +8,7 @@ import (
 
 type CreateContentRequest struct {
 	Title string `json:"title" binding:"required"`
+	Type  string `json:"type" binding:"required,oneof=materi quiz"`
 }
 
 type AddTextBlockRequest struct {
@@ -22,7 +23,7 @@ type AddMediaBlockRequest struct {
 type AddQuizBlockRequest struct {
 	Question     string              `json:"question" binding:"required"`
 	QuestionType string              `json:"question_type" binding:"required"`
-	Points       int                 `json:"points" binding:"required"`
+	Difficulty   string              `json:"difficulty" binding:"required,oneof=easy medium hard"`
 	Options      []QuizOptionRequest `json:"options" binding:"required,min=2"`
 }
 
@@ -52,10 +53,10 @@ type MediaBlockResponse struct {
 }
 
 type QuizBlockResponse struct {
-	BlockID    uuid.UUID `json:"block_id"`
-	Type       string    `json:"type"`
-	Sequence   int       `json:"sequence"`
-	QuestionID uuid.UUID `json:"question_id"`
+	BlockID  uuid.UUID       `json:"block_id"`
+	Type     string          `json:"type"`
+	Sequence int             `json:"sequence"`
+	Question *QuestionDetail `json:"question"`
 }
 
 type ContentParam struct {
@@ -176,7 +177,6 @@ type OptionDetail struct {
 type AddQuestionRequest struct {
 	QuestionText string              `json:"question_text" binding:"required"`
 	QuestionType string              `json:"question_type" binding:"required,oneof=single multiple"`
-	Points       int                 `json:"points" binding:"required,min=1"`
 	Options      []QuizOptionRequest `json:"options" binding:"required,min=2"`
 }
 

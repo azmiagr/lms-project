@@ -1,0 +1,98 @@
+package rest
+
+import (
+	"net/http"
+	"stuudi/entity"
+	"stuudi/model"
+	"stuudi/pkg/response"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+)
+
+func (r *Rest) ConfigureQuiz(c *gin.Context) {
+	var teacherID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			teacherID = u.ElearningUserID
+		}
+	}
+
+	contentIDStr := c.Param("contentID")
+	contentID, err := uuid.Parse(contentIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid content ID", err)
+		return
+	}
+
+	var param model.ConfigureQuizRequest
+	if err := c.ShouldBindJSON(&param); err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid request body", err)
+		return
+	}
+
+	result, err := r.service.Quiz.ConfigureQuiz(teacherID, contentID, &param)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusCreated, "quiz configuration saved successfully", result)
+}
+
+func (r *Rest) GetQuizConfiguration(c *gin.Context) {
+	var teacherID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			teacherID = u.ElearningUserID
+		}
+	}
+
+	contentIDStr := c.Param("contentID")
+	contentID, err := uuid.Parse(contentIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid content ID", err)
+		return
+	}
+
+	result, err := r.service.Quiz.GetQuizConfiguration(teacherID, contentID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "quiz configuration retrieved successfully", result)
+}
+
+func (r *Rest) AddQuestionToQuiz(c *gin.Context) {
+	var teacherID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			teacherID = u.ElearningUserID
+		}
+	}
+
+	contentIDStr := c.Param("contentID")
+	contentID, err := uuid.Parse(contentIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid content ID", err)
+		return
+	}
+
+	var param model.AddQuestionToQuizRequest
+	if err := c.ShouldBindJSON(&param); err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid request body", err)
+		return
+	}
+
+	result, err := r.service.Quiz.AddQuestionToQuiz(teacherID, contentID, &param)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusCreated, "question added to quiz successfully", result)
+}

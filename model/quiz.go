@@ -1,0 +1,53 @@
+package model
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type ConfigureQuizRequest struct {
+	QuestionsToShow   int     `json:"questions_to_show" binding:"required,min=1"`
+	IsRandomOrder     bool    `json:"is_random_order"`
+	IsRandomSelection bool    `json:"is_random_selection"`
+	PassingScore      float64 `json:"passing_score" binding:"required,min=0,max=100"`
+	TimeLimitMinutes  *int    `json:"time_limit_minutes" binding:"omitempty,min=1"`
+}
+
+type QuizConfigurationResponse struct {
+	ConfigID             uuid.UUID `json:"config_id"`
+	ContentID            uuid.UUID `json:"content_id"`
+	TotalQuestionsInBank int       `json:"total_questions_in_bank"`
+	QuestionsToShow      int       `json:"questions_to_show"`
+	IsRandomOrder        bool      `json:"is_random_order"`
+	IsRandomSelection    bool      `json:"is_random_selection"`
+	PassingScore         float64   `json:"passing_score"`
+	TimeLimitMinutes     *int      `json:"time_limit_minutes"`
+	CreatedAt            time.Time `json:"created_at"`
+	UpdatedAt            time.Time `json:"updated_at"`
+}
+
+type ConfigParam struct {
+	ContentID uuid.UUID `json:"-"`
+}
+
+type AddQuestionToQuizRequest struct {
+	QuestionText string              `json:"question_text" binding:"required"`
+	QuestionType string              `json:"question_type" binding:"required,oneof=single multiple matching"`
+	Difficulty   string              `json:"difficulty" binding:"required,oneof=easy medium hard"`
+	Explanation  *string             `json:"explanation"`
+	ImageURL     *string             `json:"image_url"`
+	Options      []QuizOptionRequest `json:"options" binding:"required,min=2"`
+}
+
+type AddQuestionToQuizResponse struct {
+	QuestionID   uuid.UUID      `json:"question_id"`
+	QuestionText string         `json:"question_text"`
+	QuestionType string         `json:"question_type"`
+	Difficulty   string         `json:"difficulty"`
+	Points       int            `json:"points"`
+	Explanation  *string        `json:"explanation"`
+	ImageURL     *string        `json:"image_url"`
+	Sequence     int            `json:"sequence"`
+	Options      []OptionDetail `json:"options"`
+}

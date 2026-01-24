@@ -11,6 +11,7 @@ type IQuestionRepository interface {
 	CreateQuestion(tx *gorm.DB, question *entity.Question) error
 	UpdateQuestion(tx *gorm.DB, question *entity.Question) error
 	DeleteQuestion(tx *gorm.DB, questionID uuid.UUID) error
+	GetNextSequence(tx *gorm.DB, contentID uuid.UUID) (int, error)
 }
 
 type QuestionRepository struct {
@@ -44,4 +45,17 @@ func (r *QuestionRepository) DeleteQuestion(tx *gorm.DB, questionID uuid.UUID) e
 		return err
 	}
 	return nil
+}
+
+func (r *QuestionRepository) GetNextSequence(tx *gorm.DB, contentID uuid.UUID) (int, error) {
+	var maxSequence int
+	err := tx.Model(&entity.Question{}).
+		Where("content_id = ?", contentID).
+		Select("COALESCE(MAX(sequence), 0)").
+		Scan(&maxSequence).Error
+	if err != nil {
+		return 0, err
+	}
+
+	return maxSequence + 1, nil
 }
