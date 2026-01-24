@@ -29,6 +29,6 @@ func NewService(repo *repository.Repository, bcrypt bcrypt.Interface, jwt jwt.In
 		Course:        NewCourseService(repo.Course, supabase, repo.Topic, repo.Content, repo.Exam, repo.ELearningUser),
 		Topic:         NewTopicService(repo.Topic, repo.Course, repo.ContentProgress, repo.ContentBlock),
 		Content:       NewContentService(repo.Content, repo.ContentBlock, repo.Course, repo.Topic, supabase, repo.Question, repo.Option, repo.ContentProgress),
-		Quiz:          NewQuizService(repo.QuizConfiguration, repo.Content, repo.Topic, repo.Course, repo.Question, repo.Option),
+		Quiz:          NewQuizService(repo.QuizConfiguration, repo.Content, repo.Topic, repo.Course, repo.Question, repo.Option, repo.ContentBlock, repo.QuizAttempts, repo.ELearningUser),
 	}
 }
