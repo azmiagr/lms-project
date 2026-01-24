@@ -14,6 +14,7 @@ type IQuestionRepository interface {
 	DeleteQuestion(tx *gorm.DB, questionID uuid.UUID) error
 	GetQuestion(tx *gorm.DB, param model.QuestionParam) (*entity.Question, error)
 	GetNextSequence(tx *gorm.DB, contentID uuid.UUID) (int, error)
+	GetQuestionByContentID(tx *gorm.DB, contentID uuid.UUID) ([]*entity.Question, error)
 }
 
 type QuestionRepository struct {
@@ -69,4 +70,16 @@ func (r *QuestionRepository) GetQuestion(tx *gorm.DB, param model.QuestionParam)
 		return nil, err
 	}
 	return question, nil
+}
+
+func (r *QuestionRepository) GetQuestionByContentID(tx *gorm.DB, contentID uuid.UUID) ([]*entity.Question, error) {
+	var questions []*entity.Question
+	err := tx.Where("content_id = ?", contentID).
+		Preload("Options").
+		Order("sequence ASC").
+		Find(&questions).Error
+	if err != nil {
+		return nil, err
+	}
+	return questions, nil
 }
