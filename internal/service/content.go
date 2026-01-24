@@ -88,7 +88,7 @@ func (s *ContentService) CreateContent(teacherID, topicID uuid.UUID, param *mode
 		ContentID:   uuid.New(),
 		TopicID:     topicID,
 		Title:       param.Title,
-		Type:        "materi",
+		Type:        param.Type,
 		Description: "",
 		Sequence:    sequence,
 	}
@@ -279,12 +279,17 @@ func (s *ContentService) AddQuizBlock(teacherID, contentID uuid.UUID, param *mod
 		return nil, apperrors.InternalServer("failed to create content block")
 	}
 
+	points := getPointsFromDifficulty(param.Difficulty)
+
 	question := &entity.Question{
 		QuestionID:   uuid.New(),
 		BlockID:      &block.ContentBlockID,
+		ContentID:    nil,
 		QuestionText: param.Question,
 		QuestionType: param.QuestionType,
-		Points:       param.Points,
+		Difficulty:   param.Difficulty,
+		Points:       points,
+		Sequence:     1,
 	}
 
 	err = s.questionRepo.CreateQuestion(tx, question)
@@ -292,6 +297,7 @@ func (s *ContentService) AddQuizBlock(teacherID, contentID uuid.UUID, param *mod
 		return nil, apperrors.InternalServer("failed to create question")
 	}
 
+	var optionDetails []model.OptionDetail
 	for i, opt := range param.Options {
 		option := &entity.Option{
 			OptionID:   uuid.New(),
@@ -306,6 +312,12 @@ func (s *ContentService) AddQuizBlock(teacherID, contentID uuid.UUID, param *mod
 		if err != nil {
 			return nil, apperrors.InternalServer("failed to create option")
 		}
+
+		optionDetails = append(optionDetails, model.OptionDetail{
+			OptionID:   option.OptionID,
+			OptionText: option.OptionText,
+			Sequence:   option.Sequence,
+		})
 	}
 
 	err = tx.Commit().Error
@@ -314,10 +326,16 @@ func (s *ContentService) AddQuizBlock(teacherID, contentID uuid.UUID, param *mod
 	}
 
 	return &model.QuizBlockResponse{
-		BlockID:    block.ContentBlockID,
-		Type:       block.Type,
-		Sequence:   block.Sequence,
-		QuestionID: question.QuestionID,
+		BlockID:  block.ContentBlockID,
+		Type:     block.Type,
+		Sequence: block.Sequence,
+		Question: &model.QuestionDetail{
+			QuestionID:   question.QuestionID,
+			QuestionText: question.QuestionText,
+			QuestionType: question.QuestionType,
+			Points:       question.Points,
+			Options:      optionDetails,
+		},
 	}, nil
 }
 
@@ -895,7 +913,6 @@ func (s *ContentService) AddQuestionToQuizBlock(teacherID, blockID uuid.UUID, pa
 		BlockID:      &blockID,
 		QuestionText: param.QuestionText,
 		QuestionType: param.QuestionType,
-		Points:       param.Points,
 	}
 
 	err = s.questionRepo.CreateQuestion(tx, question)
@@ -1030,4 +1047,17 @@ func (s *ContentService) MarkContentIncomplete(studentID, contentID uuid.UUID) (
 		IsCompleted: false,
 		CompletedAt: &now,
 	}, nil
+}
+
+func getPointsFromDifficulty(difficulty string) int {
+	switch difficulty {
+	case "easy":
+		return 1
+	case "medium":
+		return 2
+	case "hard":
+		return 3
+	default:
+		return 1
+	}
 }
