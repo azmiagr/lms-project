@@ -96,3 +96,74 @@ func (r *Rest) AddQuestionToQuiz(c *gin.Context) {
 
 	response.Success(c, http.StatusCreated, "question added to quiz successfully", result)
 }
+
+func (r *Rest) UpdateQuestion(c *gin.Context) {
+	var teacherID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			teacherID = u.ElearningUserID
+		}
+	}
+	questionIDStr := c.Param("questionID")
+	questionID, err := uuid.Parse(questionIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid question ID", err)
+		return
+	}
+	var param model.UpdateQuestionRequest
+	if err := c.ShouldBindJSON(&param); err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid request body", err)
+		return
+	}
+	result, err := r.service.Quiz.UpdateQuestion(teacherID, questionID, &param)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "question updated successfully", result)
+}
+
+func (r *Rest) DeleteQuestion(c *gin.Context) {
+	var teacherID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			teacherID = u.ElearningUserID
+		}
+	}
+	questionIDStr := c.Param("questionID")
+	questionID, err := uuid.Parse(questionIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid question ID", err)
+		return
+	}
+	err = r.service.Quiz.DeleteQuestion(teacherID, questionID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "question deleted successfully", nil)
+}
+
+func (r *Rest) GetQuizResults(c *gin.Context) {
+	var teacherID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			teacherID = u.ElearningUserID
+		}
+	}
+	contentIDStr := c.Param("contentID")
+	contentID, err := uuid.Parse(contentIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid content ID", err)
+		return
+	}
+	result, err := r.service.Quiz.GetQuizResults(teacherID, contentID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "quiz results retrieved successfully", result)
+}
