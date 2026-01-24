@@ -64,3 +64,35 @@ type MatchingPairDetails struct {
 	LeftText  string    `json:"left_text"`
 	RightText string    `json:"right_text"`
 }
+
+type UpdateQuestionRequest struct {
+	QuestionText  *string               `json:"question_text"`
+	QuestionType  *string               `json:"question_type" binding:"omitempty,oneof=single multiple matching"`
+	Difficulty    *string               `json:"difficulty" binding:"omitempty,oneof=easy medium hard"`
+	Explanation   *string               `json:"explanation"`
+	ImageURL      *string               `json:"image_url"`
+	Options       []QuizOptionRequest   `json:"options"`
+	MatchingPairs []MatchingPairRequest `json:"matching_pairs"`
+}
+
+type QuizResultResponse struct {
+	ContentID     uuid.UUID              `json:"content_id"`
+	ContentTitle  string                 `json:"content_title"`
+	TotalAttempts int                    `json:"total_attempts"`
+	AverageScore  float64                `json:"average_score"`
+	PassRate      float64                `json:"pass_rate"`
+	Attempts      []StudentAttemptDetail `json:"attempts"`
+}
+
+type StudentAttemptDetail struct {
+	AttemptID      uuid.UUID  `json:"attempt_id"`
+	StudentID      uuid.UUID  `json:"student_id"`
+	StudentName    string     `json:"student_name"`
+	StudentEmail   string     `json:"student_email"`
+	Score          int        `json:"score"`
+	TotalQuestions int        `json:"total_questions"`
+	CorrectAnswers int        `json:"correct_answers"`
+	Percentage     float64    `json:"percentage"`
+	StartedAt      time.Time  `json:"started_at"`
+	FinishedAt     *time.Time `json:"finished_at"`
+}
