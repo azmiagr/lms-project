@@ -16,6 +16,7 @@ type Content struct {
 	CreatedAt   time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt   time.Time `json:"updated_at" gorm:"autoUpdateTime"`
 
+	QuizConfiguration QuizConfiguration `json:"quiz_configuration" gorm:"foreignKey:ContentID;constraint:onDelete:CASCADE"`
 	QuizAttempts      []QuizAttempts    `json:"quiz_attempts" gorm:"foreignKey:ContentID;constraint:onDelete:CASCADE"`
 	ContentProgresses []ContentProgress `json:"content_progresses" gorm:"foreignKey:ContentID;constraint:onDelete:CASCADE"`
 	Questions         []Question        `json:"questions" gorm:"foreignKey:ContentID;constraint:onDelete:CASCADE"`
