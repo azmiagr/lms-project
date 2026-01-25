@@ -17,6 +17,7 @@ type ELearningUser struct {
 	NIS             string     `json:"nis" gorm:"type:varchar(50);not null"`
 	Password        string     `json:"password" gorm:"type:varchar(80);not null"`
 	Status          string     `json:"status" gorm:"type:enum('active','inactive');default:'inactive'"`
+	TotalExp        int        `json:"total_exp" gorm:"type:int;default:0"`
 	CreatedAt       time.Time  `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt       time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
 
@@ -24,6 +25,7 @@ type ELearningUser struct {
 	QuizAttempts      []QuizAttempts    `json:"quiz_attempts" gorm:"foreignKey:ElearningUserID"`
 	ExamAttempts      []ExamAttempt     `json:"exam_attempts" gorm:"foreignKey:ElearningUserID"`
 	ContentProgresses []ContentProgress `json:"content_progresses" gorm:"foreignKey:ElearningUserID"`
+	ExpHistories      []ExpHistory      `json:"exp_histories" gorm:"foreignKey:ElearningUserID;constraint:onDelete:CASCADE"`
 	OtpCodes          []OtpCode         `json:"otp_codes" gorm:"foreignKey:ElearningUserID"`
 	EnrolledCourses   []Course          `gorm:"many2many:course_enrollment;foreignKey:ElearningUserID;joinForeignKey:ElearningUserID;References:CourseID;joinReferences:CourseID"`
 	TeachingCourses   []Course          `gorm:"many2many:course_teaching;foreignKey:ElearningUserID;joinForeignKey:ElearningUserID;References:CourseID;joinReferences:CourseID"`
