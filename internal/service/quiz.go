@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"math/rand"
 	"strings"
 	"stuudi/entity"
@@ -26,35 +27,38 @@ type IQuizService interface {
 	StartQuiz(studentID, contentID uuid.UUID) (*model.StartQuizResponse, error)
 	SubmitAnswer(studentID, attemptID uuid.UUID, param *model.SubmitAnswerRequest) (*model.SubmitAnswerResponse, error)
 	SubmitQuiz(studentID, attemptID uuid.UUID) (*model.SubmitQuizResponse, error)
+	ViewQuizResult(studentID, attemptID uuid.UUID) (*model.ViewQuizResultResponse, error)
 }
 
 type QuizService struct {
-	db                *gorm.DB
-	quizConfigRepo    repository.IQuizConfigurationRepository
-	contentRepo       repository.IContentRepository
-	topicRepo         repository.ITopicRepository
-	courseRepo        repository.ICourseRepository
-	questionRepo      repository.IQuestionRepository
-	optionRepo        repository.IOptionRepository
-	contentBlockRepo  repository.IContentBlockRepository
-	quizAttemptsRepo  repository.IQuizAttemptsRepository
-	elearningUserRepo repository.IELearningUserRepository
-	quizAnswerRepo    repository.IQuizAnswerRepository
+	db                   *gorm.DB
+	quizConfigRepo       repository.IQuizConfigurationRepository
+	contentRepo          repository.IContentRepository
+	topicRepo            repository.ITopicRepository
+	courseRepo           repository.ICourseRepository
+	questionRepo         repository.IQuestionRepository
+	optionRepo           repository.IOptionRepository
+	contentBlockRepo     repository.IContentBlockRepository
+	quizAttemptsRepo     repository.IQuizAttemptsRepository
+	elearningUserRepo    repository.IELearningUserRepository
+	quizAnswerRepo       repository.IQuizAnswerRepository
+	elearningUserService IELearningUserService
 }
 
-func NewQuizService(quizConfigRepo repository.IQuizConfigurationRepository, contentRepo repository.IContentRepository, topicRepo repository.ITopicRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentBlockRepo repository.IContentBlockRepository, quizAttemptsRepo repository.IQuizAttemptsRepository, elearningUserRepo repository.IELearningUserRepository, quizAnswerRepo repository.IQuizAnswerRepository) IQuizService {
+func NewQuizService(quizConfigRepo repository.IQuizConfigurationRepository, contentRepo repository.IContentRepository, topicRepo repository.ITopicRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentBlockRepo repository.IContentBlockRepository, quizAttemptsRepo repository.IQuizAttemptsRepository, elearningUserRepo repository.IELearningUserRepository, quizAnswerRepo repository.IQuizAnswerRepository, elearningUserService IELearningUserService) IQuizService {
 	return &QuizService{
-		db:                mariadb.Connection,
-		quizConfigRepo:    quizConfigRepo,
-		contentRepo:       contentRepo,
-		topicRepo:         topicRepo,
-		courseRepo:        courseRepo,
-		questionRepo:      questionRepo,
-		optionRepo:        optionRepo,
-		contentBlockRepo:  contentBlockRepo,
-		quizAttemptsRepo:  quizAttemptsRepo,
-		elearningUserRepo: elearningUserRepo,
-		quizAnswerRepo:    quizAnswerRepo,
+		db:                   mariadb.Connection,
+		quizConfigRepo:       quizConfigRepo,
+		contentRepo:          contentRepo,
+		topicRepo:            topicRepo,
+		courseRepo:           courseRepo,
+		questionRepo:         questionRepo,
+		optionRepo:           optionRepo,
+		contentBlockRepo:     contentBlockRepo,
+		quizAttemptsRepo:     quizAttemptsRepo,
+		elearningUserRepo:    elearningUserRepo,
+		quizAnswerRepo:       quizAnswerRepo,
+		elearningUserService: elearningUserService,
 	}
 }
 
@@ -790,6 +794,17 @@ func (s *QuizService) SubmitQuiz(studentID, attemptID uuid.UUID) (*model.SubmitQ
 		status = "passed"
 	}
 
+	expGained := 0
+	if status == "passed" {
+		awarded, err := s.elearningUserService.AwardExp(tx, studentID, attempt.ContentID, 100, "quiz_pass")
+		if err != nil {
+			log.Printf("failed to award exp: %v", err)
+		}
+		if awarded {
+			expGained = 100
+		}
+	}
+
 	now := time.Now()
 	attempt.FinishedAt = &now
 	attempt.Score = &scorePercentage
@@ -797,6 +812,18 @@ func (s *QuizService) SubmitQuiz(studentID, attemptID uuid.UUID) (*model.SubmitQ
 	err = s.quizAttemptsRepo.UpdateAttempt(tx, attempt)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to update attempt")
+	}
+
+	user, err := s.elearningUserRepo.GetELearningUser(tx, model.UserParam{
+		ElearningUserID: studentID,
+	})
+	totalExp := 0
+	if user != nil {
+		totalExp = user.TotalExp
+	}
+
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get user")
 	}
 
 	timeTaken := now.Sub(attempt.StartedAt)
@@ -821,8 +848,97 @@ func (s *QuizService) SubmitQuiz(studentID, attemptID uuid.UUID) (*model.SubmitQ
 		CorrectAnswers:  correctCount,
 		FinishedAt:      now,
 		TimeTaken:       timeTakenStr,
+		TotalExp:        totalExp,
+		ExpGained:       expGained,
 		QuestionResults: questionResults,
 	}, nil
+}
+
+func (s *QuizService) ViewQuizResult(studentID, attemptID uuid.UUID) (*model.ViewQuizResultResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	attempt, err := s.quizAttemptsRepo.GetAttempt(tx, attemptID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get attempt")
+	}
+
+	if attempt.ElearningUserID != studentID {
+		return nil, apperrors.Forbidden("this attempt does not belong to you")
+	}
+
+	if attempt.FinishedAt == nil {
+		return nil, apperrors.BadRequest("quiz attempt not finished")
+	}
+
+	content, err := s.contentRepo.GetContent(tx, model.ContentParam{
+		ContentID: attempt.ContentID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get content")
+	}
+
+	answers, err := s.quizAnswerRepo.GetAnswersByAttemptID(tx, attemptID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get answers")
+	}
+
+	timeTaken := attempt.FinishedAt.Sub(attempt.StartedAt)
+	avgTimePerQuestion := timeTaken / time.Duration(attempt.TotalQuestion)
+	avgTimeStr := formatAnswerTime(avgTimePerQuestion)
+
+	config, err := s.quizConfigRepo.GetConfig(tx, model.ConfigParam{
+		ContentID: attempt.ContentID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get config")
+	}
+
+	status := "failed"
+	if attempt.Score != nil && *attempt.Score >= config.PassingScore {
+		status = "passed"
+	}
+
+	question, _ := s.questionRepo.GetQuestionByContentID(tx, attempt.ContentID)
+	questionResults := buildQuestionResults(question, answers)
+
+	user, err := s.elearningUserRepo.GetELearningUser(tx, model.UserParam{
+		ElearningUserID: studentID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get user")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.ViewQuizResultResponse{
+		AttemptID:         attemptID,
+		ContentID:         attempt.ContentID,
+		ContentTitle:      content.Title,
+		Score:             *attempt.Score,
+		PassingScore:      config.PassingScore,
+		Status:            status,
+		CorrectAnswers:    attempt.CorrectAnswer,
+		TotalQuestions:    attempt.TotalQuestion,
+		AverageAnswerTime: avgTimeStr,
+		ExpGained:         100,
+		TotalExp:          user.TotalExp,
+		StartedAt:         attempt.StartedAt,
+		FinishedAt:        *attempt.FinishedAt,
+		TimeTaken:         formatDuration(timeTaken),
+		QuestionResults:   questionResults,
+	}, nil
+}
+
+func formatAnswerTime(d time.Duration) string {
+	totalSeconds := int(d.Seconds())
+	minutes := totalSeconds / 60
+	seconds := totalSeconds % 60
+	milliseconds := int(d.Milliseconds()) % 1000 / 10
+	return fmt.Sprintf("%02d.%02d.%02d sec/question", minutes, seconds, milliseconds)
 }
 
 func buildQuestionResults(questions []*entity.Question, answers []*entity.QuizAnswer) []model.QuestionResult {
