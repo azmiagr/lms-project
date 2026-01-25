@@ -11,7 +11,7 @@ type IQuizAnswerRepository interface {
 	CreateAnswer(tx *gorm.DB, answer *entity.QuizAnswer) error
 	UpdateAnswer(tx *gorm.DB, answer *entity.QuizAnswer) error
 	GetAnswerByAttemptAndQuestion(tx *gorm.DB, attemptID, questionID uuid.UUID) (*entity.QuizAnswer, error)
-	GetAnswersByAttemptID(tx *gorm.DB, attemptID uuid.UUID) ([]entity.QuizAnswer, error)
+	GetAnswersByAttemptID(tx *gorm.DB, attemptID uuid.UUID) ([]*entity.QuizAnswer, error)
 }
 
 type QuizAnswerRepository struct {
@@ -51,8 +51,8 @@ func (r *QuizAnswerRepository) GetAnswerByAttemptAndQuestion(tx *gorm.DB, attemp
 	return &answer, nil
 }
 
-func (r *QuizAnswerRepository) GetAnswersByAttemptID(tx *gorm.DB, attemptID uuid.UUID) ([]entity.QuizAnswer, error) {
-	var answers []entity.QuizAnswer
+func (r *QuizAnswerRepository) GetAnswersByAttemptID(tx *gorm.DB, attemptID uuid.UUID) ([]*entity.QuizAnswer, error) {
+	var answers []*entity.QuizAnswer
 	err := tx.Where("attempt_id = ?", attemptID).Find(&answers).Error
 	if err != nil {
 		return nil, err
