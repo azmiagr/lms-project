@@ -23,27 +23,30 @@ type IELearningUserService interface {
 	GetELearningUser(param model.UserParam) (*entity.ELearningUser, error)
 	Login(param *model.LoginRequest) (*model.AuthResponse, error)
 	GetTeamDetails(userID uuid.UUID) (*model.GetTeamDetails, error)
+	AwardExp(tx *gorm.DB, userID uuid.UUID, contentID uuid.UUID, exp int, reason string) (bool, error)
 }
 
 type ELearningUserService struct {
-	db            *gorm.DB
-	elearningRepo repository.IELearningUserRepository
-	otpRepo       repository.IOtpRepository
-	bcrypt        bcrypt.Interface
-	jwt           jwt.Interface
-	schoolRepo    repository.ISchoolRepository
-	teamRepo      repository.ITeamRepository
+	db             *gorm.DB
+	elearningRepo  repository.IELearningUserRepository
+	otpRepo        repository.IOtpRepository
+	bcrypt         bcrypt.Interface
+	jwt            jwt.Interface
+	schoolRepo     repository.ISchoolRepository
+	teamRepo       repository.ITeamRepository
+	expHistoryRepo repository.IExpHistoryRepository
 }
 
-func NewELearningUserService(elearningRepo repository.IELearningUserRepository, otpRepo repository.IOtpRepository, bcrypt bcrypt.Interface, jwt jwt.Interface, schoolRepo repository.ISchoolRepository, teamRepo repository.ITeamRepository) IELearningUserService {
+func NewELearningUserService(elearningRepo repository.IELearningUserRepository, otpRepo repository.IOtpRepository, bcrypt bcrypt.Interface, jwt jwt.Interface, schoolRepo repository.ISchoolRepository, teamRepo repository.ITeamRepository, expHistoryRepo repository.IExpHistoryRepository) IELearningUserService {
 	return &ELearningUserService{
-		db:            mariadb.Connection,
-		elearningRepo: elearningRepo,
-		otpRepo:       otpRepo,
-		bcrypt:        bcrypt,
-		jwt:           jwt,
-		schoolRepo:    schoolRepo,
-		teamRepo:      teamRepo,
+		db:             mariadb.Connection,
+		elearningRepo:  elearningRepo,
+		otpRepo:        otpRepo,
+		bcrypt:         bcrypt,
+		jwt:            jwt,
+		schoolRepo:     schoolRepo,
+		teamRepo:       teamRepo,
+		expHistoryRepo: expHistoryRepo,
 	}
 }
 
@@ -346,4 +349,39 @@ func (s *ELearningUserService) GetTeamDetails(userID uuid.UUID) (*model.GetTeamD
 	}
 
 	return teamDetails, nil
+}
+
+func (s *ELearningUserService) AwardExp(tx *gorm.DB, userID uuid.UUID, contentID uuid.UUID, exp int, reason string) (bool, error) {
+	existingHistory, err := s.expHistoryRepo.GetByContentAndUser(tx, contentID, userID, reason)
+	if err == nil && existingHistory != nil {
+		return false, nil
+	}
+
+	user, err := s.elearningRepo.GetELearningUser(tx, model.UserParam{
+		ElearningUserID: userID,
+	})
+	if err != nil {
+		return false, apperrors.Unauthorized("user not found")
+	}
+
+	user.TotalExp += exp
+	err = s.elearningRepo.UpdateELearningUser(tx, user)
+	if err != nil {
+		return false, apperrors.InternalServer("failed to update user")
+	}
+
+	history := &entity.ExpHistory{
+		ExpHistoryID:    uuid.New(),
+		ElearningUserID: userID,
+		ContentID:       &contentID,
+		ExpEarned:       exp,
+		Reason:          reason,
+	}
+
+	err = s.expHistoryRepo.CreateExpHistory(tx, history)
+	if err != nil {
+		return false, apperrors.InternalServer("failed to create exp history")
+	}
+
+	return true, nil
 }
