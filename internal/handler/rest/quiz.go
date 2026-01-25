@@ -246,3 +246,28 @@ func (r *Rest) SubmitQuiz(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "quiz submitted successfully", result)
 }
+
+func (r *Rest) ViewQuizResult(c *gin.Context) {
+	var studentID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			studentID = u.ElearningUserID
+		}
+	}
+
+	attemptIDStr := c.Param("attemptID")
+	attemptID, err := uuid.Parse(attemptIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid attempt ID", err)
+		return
+	}
+
+	result, err := r.service.Quiz.ViewQuizResult(studentID, attemptID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "quiz result retrieved successfully", result)
+}
