@@ -13,6 +13,7 @@ type IContentProgressRepository interface {
 	IsContentCompleted(tx *gorm.DB, userID, contentID uuid.UUID) (bool, error)
 	MarkContentComplete(tx *gorm.DB, userID, contentID uuid.UUID) error
 	MarkContentIncomplete(tx *gorm.DB, userID, contentID uuid.UUID) error
+	GetContentProgress(tx *gorm.DB, userID, contentID uuid.UUID) (*entity.ContentProgress, error)
 }
 
 type ContentProgressRepository struct {
@@ -90,4 +91,14 @@ func (r *ContentProgressRepository) MarkContentIncomplete(tx *gorm.DB, userID, c
 		return err
 	}
 	return nil
+}
+
+func (r *ContentProgressRepository) GetContentProgress(tx *gorm.DB, userID, contentID uuid.UUID) (*entity.ContentProgress, error) {
+	var progress entity.ContentProgress
+	err := tx.Where("elearning_user_id = ? AND content_id = ?", userID, contentID).
+		First(&progress).Error
+	if err != nil {
+		return nil, err
+	}
+	return &progress, nil
 }

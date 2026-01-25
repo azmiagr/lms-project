@@ -167,6 +167,8 @@ type SubmitQuizResponse struct {
 	CorrectAnswers  int              `json:"correct_answers"`
 	FinishedAt      time.Time        `json:"finished_at"`
 	TimeTaken       string           `json:"time_taken"`
+	TotalExp        int              `json:"total_exp"`
+	ExpGained       int              `json:"exp_gained"`
 	QuestionResults []QuestionResult `json:"question_results,omitempty"`
 }
 
@@ -180,4 +182,22 @@ type QuestionResult struct {
 	YourAnswer    *string   `json:"your_answer,omitempty"`
 	CorrectAnswer *string   `json:"correct_answer,omitempty"`
 	Explanation   *string   `json:"explanation,omitempty"`
+}
+
+type ViewQuizResultResponse struct {
+	AttemptID         uuid.UUID        `json:"attempt_id"`
+	ContentID         uuid.UUID        `json:"content_id"`
+	ContentTitle      string           `json:"content_title"`
+	Score             float64          `json:"score"`
+	PassingScore      float64          `json:"passing_score"`
+	Status            string           `json:"status"`
+	CorrectAnswers    int              `json:"correct_answers"`
+	TotalQuestions    int              `json:"total_questions"`
+	AverageAnswerTime string           `json:"average_answer_time"`
+	ExpGained         int              `json:"exp_gained"`
+	TotalExp          int              `json:"total_exp"`
+	StartedAt         time.Time        `json:"started_at"`
+	FinishedAt        time.Time        `json:"finished_at"`
+	TimeTaken         string           `json:"time_taken"`
+	QuestionResults   []QuestionResult `json:"question_results,omitempty"`
 }

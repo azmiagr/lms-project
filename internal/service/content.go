@@ -1,6 +1,7 @@
 package service
 
 import (
+	"log"
 	"mime/multipart"
 	"stuudi/entity"
 	"stuudi/internal/repository"
@@ -34,28 +35,32 @@ type IContentService interface {
 }
 
 type ContentService struct {
-	db                  *gorm.DB
-	contentRepo         repository.IContentRepository
-	contentBlockRepo    repository.IContentBlockRepository
-	courseRepo          repository.ICourseRepository
-	topicRepo           repository.ITopicRepository
-	supabase            supabase.Interface
-	questionRepo        repository.IQuestionRepository
-	optionRepo          repository.IOptionRepository
-	contentProgressRepo repository.IContentProgressRepository
+	db                   *gorm.DB
+	contentRepo          repository.IContentRepository
+	contentBlockRepo     repository.IContentBlockRepository
+	courseRepo           repository.ICourseRepository
+	topicRepo            repository.ITopicRepository
+	supabase             supabase.Interface
+	questionRepo         repository.IQuestionRepository
+	optionRepo           repository.IOptionRepository
+	contentProgressRepo  repository.IContentProgressRepository
+	elearningUserService IELearningUserService
+	elearningUserRepo    repository.IELearningUserRepository
 }
 
-func NewContentService(contentRepo repository.IContentRepository, contentBlockRepo repository.IContentBlockRepository, courseRepo repository.ICourseRepository, topicRepo repository.ITopicRepository, supabase supabase.Interface, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentProgressRepo repository.IContentProgressRepository) IContentService {
+func NewContentService(contentRepo repository.IContentRepository, contentBlockRepo repository.IContentBlockRepository, courseRepo repository.ICourseRepository, topicRepo repository.ITopicRepository, supabase supabase.Interface, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentProgressRepo repository.IContentProgressRepository, elearningUserService IELearningUserService, elearningUserRepo repository.IELearningUserRepository) IContentService {
 	return &ContentService{
-		db:                  mariadb.Connection,
-		contentRepo:         contentRepo,
-		contentBlockRepo:    contentBlockRepo,
-		courseRepo:          courseRepo,
-		topicRepo:           topicRepo,
-		supabase:            supabase,
-		questionRepo:        questionRepo,
-		optionRepo:          optionRepo,
-		contentProgressRepo: contentProgressRepo,
+		db:                   mariadb.Connection,
+		contentRepo:          contentRepo,
+		contentBlockRepo:     contentBlockRepo,
+		courseRepo:           courseRepo,
+		topicRepo:            topicRepo,
+		supabase:             supabase,
+		questionRepo:         questionRepo,
+		optionRepo:           optionRepo,
+		contentProgressRepo:  contentProgressRepo,
+		elearningUserService: elearningUserService,
+		elearningUserRepo:    elearningUserRepo,
 	}
 }
 
@@ -984,9 +989,40 @@ func (s *ContentService) MarkContentComplete(studentID, contentID uuid.UUID) (*m
 		return nil, apperrors.Forbidden("you are not enrolled in this course")
 	}
 
+	existingProgress, err := s.contentProgressRepo.GetContentProgress(tx, studentID, contentID)
+	alreadyCompleted := false
+
+	if err == nil && existingProgress != nil {
+		if existingProgress.IsCompleted {
+			return nil, apperrors.BadRequest("content already completed")
+		}
+		alreadyCompleted = false
+	} else {
+		alreadyCompleted = false
+	}
+
 	err = s.contentProgressRepo.MarkContentComplete(tx, studentID, contentID)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to mark content complete")
+	}
+
+	expGained := 0
+	if !alreadyCompleted {
+		awarded, err := s.elearningUserService.AwardExp(tx, studentID, contentID, 100, "content_complete")
+		if err != nil {
+			log.Printf("failed to award exp: %v", err)
+		}
+		if awarded {
+			expGained = 100
+		}
+	}
+
+	user, err := s.elearningUserRepo.GetELearningUser(tx, model.UserParam{
+		ElearningUserID: studentID,
+	})
+	totalExp := 0
+	if err == nil {
+		totalExp = user.TotalExp
 	}
 
 	err = tx.Commit().Error
@@ -999,6 +1035,8 @@ func (s *ContentService) MarkContentComplete(studentID, contentID uuid.UUID) (*m
 		ContentID:   contentID,
 		IsCompleted: true,
 		CompletedAt: &now,
+		ExpGained:   expGained,
+		TotalExp:    totalExp,
 	}, nil
 }
 

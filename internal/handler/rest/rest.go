@@ -85,6 +85,7 @@ func (r *Rest) MountEndpoint() {
 	student.GET("/courses/:courseID", r.GetCourseDetails)
 	student.GET("/courses/:courseID/topics", r.GetCourseTopics)
 	student.GET("/content/:contentID", r.GetContentDetails)
+	student.GET("/quiz-attempts/:attemptID/result", r.ViewQuizResult)
 	student.POST("/enroll", r.EnrollCourse)
 	student.POST("/content/:contentID/complete", r.MarkContentComplete)
 	student.POST("/content/:contentID/incomplete", r.MarkContentIncomplete)
