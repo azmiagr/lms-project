@@ -17,6 +17,7 @@ type Service struct {
 	Topic         ITopicService
 	Content       IContentService
 	Quiz          IQuizService
+	Exam          IExamService
 }
 
 func NewService(repo *repository.Repository, bcrypt bcrypt.Interface, jwt jwt.Interface, supabase supabase.Interface) *Service {
@@ -31,5 +32,6 @@ func NewService(repo *repository.Repository, bcrypt bcrypt.Interface, jwt jwt.In
 		Topic:         NewTopicService(repo.Topic, repo.Course, repo.ContentProgress, repo.ContentBlock),
 		Content:       NewContentService(repo.Content, repo.ContentBlock, repo.Course, repo.Topic, supabase, repo.Question, repo.Option, repo.ContentProgress, elearningUserService, repo.ELearningUser),
 		Quiz:          NewQuizService(repo.QuizConfiguration, repo.Content, repo.Topic, repo.Course, repo.Question, repo.Option, repo.ContentBlock, repo.QuizAttempts, repo.ELearningUser, repo.QuizAnswer, elearningUserService),
+		Exam:          NewExamService(repo.Exam, repo.Course),
 	}
 }

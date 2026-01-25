@@ -2,12 +2,15 @@ package repository
 
 import (
 	"stuudi/entity"
+	"stuudi/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 type IExamRepository interface {
+	CreateExam(tx *gorm.DB, exam *entity.Exam) error
+	GetExam(tx *gorm.DB, param model.ExamParam) (*entity.Exam, error)
 	GetExamByCourseID(tx *gorm.DB, courseID uuid.UUID) (*entity.Exam, error)
 	GetUserExamAttempt(tx *gorm.DB, examID, userID uuid.UUID) (*entity.ExamAttempt, error)
 }
@@ -18,6 +21,15 @@ type ExamRepository struct {
 
 func NewExamRepository(db *gorm.DB) IExamRepository {
 	return &ExamRepository{db: db}
+}
+
+func (r *ExamRepository) CreateExam(tx *gorm.DB, exam *entity.Exam) error {
+	err := tx.Create(exam).Error
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (r *ExamRepository) GetExamByCourseID(tx *gorm.DB, courseID uuid.UUID) (*entity.Exam, error) {
@@ -37,4 +49,14 @@ func (r *ExamRepository) GetUserExamAttempt(tx *gorm.DB, examID, userID uuid.UUI
 		Order("created_at DESC").
 		First(&attempt).Error
 	return &attempt, err
+}
+
+func (r *ExamRepository) GetExam(tx *gorm.DB, param model.ExamParam) (*entity.Exam, error) {
+	var exam *entity.Exam
+	err := tx.Where(&param).First(&exam).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return exam, nil
 }

@@ -405,7 +405,7 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 			score := attempt.Score
 			userScore = &score
 			status = "completed"
-			if score >= exam.PassingScore {
+			if float64(score) >= exam.PassingScore {
 				status = "passed"
 			} else {
 				status = "failed"

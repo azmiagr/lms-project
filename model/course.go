@@ -115,7 +115,7 @@ type ExamInfo struct {
 	Title        string    `json:"title"`
 	Descriptipn  string    `json:"descriptipn"`
 	Duration     int       `json:"duration"`
-	PassingScore int       `json:"passing_score"`
+	PassingScore float64   `json:"passing_score"`
 	Status       string    `json:"status"`
 	UserScore    *int      `json:"user_score"`
 	AttemptsLeft int       `json:"attempts_left"`

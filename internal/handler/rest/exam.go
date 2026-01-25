@@ -1,0 +1,43 @@
+package rest
+
+import (
+	"net/http"
+	"stuudi/entity"
+	"stuudi/model"
+	"stuudi/pkg/response"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+)
+
+func (r *Rest) CreateExam(c *gin.Context) {
+	var teacherID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			teacherID = u.ElearningUserID
+		}
+	}
+
+	courseIDStr := c.Param("courseID")
+	courseID, err := uuid.Parse(courseIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid course ID", err)
+		return
+	}
+
+	var param model.CreateExamRequest
+	if err := c.ShouldBindJSON(&param); err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid request body", err)
+		return
+	}
+
+	result, err := r.service.Exam.CreateExam(teacherID, courseID, &param)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusCreated, "exam created successfully", result)
+
+}

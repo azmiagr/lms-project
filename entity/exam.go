@@ -13,9 +13,10 @@ type Exam struct {
 	Description  string     `json:"description" gorm:"type:text;not null"`
 	ExamCode     string     `json:"exam_code" gorm:"type:varchar(6);unique;not null"`
 	Duration     int        `json:"duration" gorm:"type:int;not null"`
-	PassingScore int        `json:"passing_score" gorm:"type:int;default:70"`
+	PassingScore float64    `json:"passing_score" gorm:"type:float;default:70"`
 	StartTime    *time.Time `json:"start_time" gorm:"type:timestamp"`
 	EndTime      *time.Time `json:"end_time" gorm:"type:timestamp"`
+	MaxAttempts  int        `json:"max_attempts" gorm:"type:int;default:1"`
 	CreatedAt    time.Time  `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt    time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
 
