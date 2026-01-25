@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"math/rand"
 	"stuudi/entity"
 	"stuudi/internal/repository"
@@ -21,6 +22,7 @@ type IQuizService interface {
 	DeleteQuestion(teacherID, questionID uuid.UUID) error
 	GetQuizResults(teacherID, contentID uuid.UUID) (*model.QuizResultResponse, error)
 	StartQuiz(studentID, contentID uuid.UUID) (*model.StartQuizResponse, error)
+	SubmitAnswer(studentID, attemptID uuid.UUID, param *model.SubmitAnswerRequest) (*model.SubmitAnswerResponse, error)
 }
 
 type QuizService struct {
@@ -34,9 +36,10 @@ type QuizService struct {
 	contentBlockRepo  repository.IContentBlockRepository
 	quizAttemptsRepo  repository.IQuizAttemptsRepository
 	elearningUserRepo repository.IELearningUserRepository
+	quizAnswerRepo    repository.IQuizAnswerRepository
 }
 
-func NewQuizService(quizConfigRepo repository.IQuizConfigurationRepository, contentRepo repository.IContentRepository, topicRepo repository.ITopicRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentBlockRepo repository.IContentBlockRepository, quizAttemptsRepo repository.IQuizAttemptsRepository, elearningUserRepo repository.IELearningUserRepository) IQuizService {
+func NewQuizService(quizConfigRepo repository.IQuizConfigurationRepository, contentRepo repository.IContentRepository, topicRepo repository.ITopicRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentBlockRepo repository.IContentBlockRepository, quizAttemptsRepo repository.IQuizAttemptsRepository, elearningUserRepo repository.IELearningUserRepository, quizAnswerRepo repository.IQuizAnswerRepository) IQuizService {
 	return &QuizService{
 		db:                mariadb.Connection,
 		quizConfigRepo:    quizConfigRepo,
@@ -48,6 +51,7 @@ func NewQuizService(quizConfigRepo repository.IQuizConfigurationRepository, cont
 		contentBlockRepo:  contentBlockRepo,
 		quizAttemptsRepo:  quizAttemptsRepo,
 		elearningUserRepo: elearningUserRepo,
+		quizAnswerRepo:    quizAnswerRepo,
 	}
 }
 
@@ -626,6 +630,87 @@ func (s *QuizService) StartQuiz(studentID, contentID uuid.UUID) (*model.StartQui
 	}, nil
 }
 
+func (s *QuizService) SubmitAnswer(studentID, attemptID uuid.UUID, param *model.SubmitAnswerRequest) (*model.SubmitAnswerResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	attempt, err := s.quizAttemptsRepo.GetAttempt(tx, attemptID)
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("attempt not found")
+		}
+		return nil, apperrors.InternalServer("failed to get attempt")
+	}
+
+	if attempt.ElearningUserID != studentID {
+		return nil, apperrors.Forbidden("this attempt does not belong to you")
+	}
+
+	if attempt.FinishedAt != nil {
+		return nil, apperrors.BadRequest("quiz attempt already finished")
+	}
+
+	question, err := s.questionRepo.GetQuestion(tx, model.QuestionParam{QuestionID: param.QuestionID})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("question not found")
+		}
+		return nil, apperrors.InternalServer("failed to get question")
+	}
+
+	if question.ContentID == nil || *question.ContentID != attempt.ContentID {
+		return nil, apperrors.BadRequest("question does not belong to this quiz")
+	}
+
+	isCorrect, pointsEarned := gradeAnswer(question, param)
+
+	existingAnswer, err := s.quizAnswerRepo.GetAnswerByAttemptAndQuestion(tx, attemptID, param.QuestionID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check existing answer")
+	}
+
+	var answer *entity.QuizAnswer
+	if existingAnswer != nil {
+		existingAnswer.IsCorrect = isCorrect
+		existingAnswer.SelectedOptionID = param.SelectedOptionID
+		existingAnswer.SelectedOptions = convertToJSONString(param.SelectedOptionIDs, param.MatchingPairs)
+
+		err = s.quizAnswerRepo.UpdateAnswer(tx, existingAnswer)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to update answer")
+		}
+		answer = existingAnswer
+	} else {
+		answer = &entity.QuizAnswer{
+			AnswerID:         uuid.New(),
+			AttemptID:        attemptID,
+			QuestionID:       param.QuestionID,
+			SelectedOptionID: param.SelectedOptionID,
+			SelectedOptions:  convertToJSONString(param.SelectedOptionIDs, param.MatchingPairs),
+			IsCorrect:        isCorrect,
+		}
+
+		err = s.quizAnswerRepo.CreateAnswer(tx, answer)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to create answer")
+		}
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.SubmitAnswerResponse{
+		AnswerID:     answer.AnswerID,
+		QuestionID:   param.QuestionID,
+		IsCorrect:    isCorrect,
+		PointsEarned: pointsEarned,
+		MaxPoints:    question.Points,
+		ShowFeedback: false,
+	}, nil
+}
+
 func (s *QuizService) createRegulerQuestion(tx *gorm.DB, question *entity.Question, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
 	var optionDetails []model.OptionDetail
 
@@ -911,4 +996,114 @@ func shuffleOptionsForQuiz(options []model.OptionForQuiz) []model.OptionForQuiz 
 	}
 
 	return shuffled
+}
+
+func gradeAnswer(question *entity.Question, answer *model.SubmitAnswerRequest) (bool, int) {
+	switch question.QuestionType {
+	case "single":
+		return gradeSingleChoice(question, answer)
+	case "multiple":
+		return gradeMultipleChoice(question, answer)
+	case "matching":
+		return gradeMatching(question, answer)
+	default:
+		return false, 0
+	}
+}
+
+func gradeSingleChoice(question *entity.Question, answer *model.SubmitAnswerRequest) (bool, int) {
+	if answer.SelectedOptionID == nil {
+		return false, 0
+	}
+
+	for _, opt := range question.Options {
+		if opt.OptionID == *answer.SelectedOptionID {
+			if opt.IsCorrect != nil && *opt.IsCorrect {
+				return true, question.Points
+			}
+			return false, 0
+		}
+	}
+
+	return false, 0
+}
+
+func gradeMultipleChoice(question *entity.Question, answer *model.SubmitAnswerRequest) (bool, int) {
+	if len(answer.SelectedOptionIDs) == 0 {
+		return false, 0
+	}
+
+	correctIDs := make(map[uuid.UUID]bool)
+	for _, opt := range question.Options {
+		if opt.IsCorrect != nil && *opt.IsCorrect {
+			correctIDs[opt.OptionID] = true
+		}
+	}
+
+	if len(answer.SelectedOptionIDs) != len(correctIDs) {
+		return false, 0
+	}
+
+	for _, selectedID := range answer.SelectedOptionIDs {
+		if !correctIDs[selectedID] {
+			return false, 0
+		}
+	}
+
+	return true, question.Points
+}
+
+func gradeMatching(question *entity.Question, answer *model.SubmitAnswerRequest) (bool, int) {
+	if len(answer.MatchingPairs) == 0 {
+		return false, 0
+	}
+
+	correctPairs := make(map[uuid.UUID]uuid.UUID)
+	for _, opt := range question.Options {
+		if opt.Side != nil && *opt.Side == "left" && opt.MatchingPair != nil {
+			for _, rightOpt := range question.Options {
+				if rightOpt.MatchingPair != nil && *rightOpt.MatchingPair == *opt.MatchingPair {
+					if rightOpt.Side != nil && *rightOpt.Side == "right" {
+						correctPairs[opt.OptionID] = rightOpt.OptionID
+						break
+					}
+				}
+			}
+		}
+	}
+
+	if len(answer.MatchingPairs) != len(correctPairs) {
+		return false, 0
+	}
+
+	for _, pair := range answer.MatchingPairs {
+		correctRightID, exists := correctPairs[pair.LeftOptionID]
+		if !exists || correctRightID != pair.RightOptionID {
+			return false, 0
+		}
+	}
+
+	return true, question.Points
+}
+
+func convertToJSONString(optionIDs []uuid.UUID, matchingPairs []model.MatchingPairAnswer) *string {
+	var jsonBytes []byte
+	var err error
+
+	if len(optionIDs) > 0 {
+		jsonBytes, err = json.Marshal(optionIDs)
+		if err != nil {
+			return nil
+		}
+	} else if len(matchingPairs) > 0 {
+		jsonBytes, err = json.Marshal(matchingPairs)
+		if err != nil {
+			return nil
+		}
+	} else {
+		return nil
+	}
+
+	jsonStr := string(jsonBytes)
+	return &jsonStr
 }
