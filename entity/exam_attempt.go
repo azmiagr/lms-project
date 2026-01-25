@@ -19,5 +19,5 @@ type ExamAttempt struct {
 	CreatedAt       time.Time  `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt       time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
 
-	Answers []QuizAnswer `json:"answers" gorm:"foreignKey:AttemptID;constraint:onDelete:CASCADE"`
+	Answers []ExamAnswer `json:"answers" gorm:"foreignKey:AttemptID;constraint:onDelete:CASCADE"`
 }
