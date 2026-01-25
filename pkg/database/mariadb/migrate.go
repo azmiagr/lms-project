@@ -30,6 +30,7 @@ func Migrate(db *gorm.DB) error {
 		&entity.QuizConfiguration{},
 		&entity.ExamAttempt{},
 		&entity.QuizAnswer{},
+		&entity.ExamAnswer{},
 		&entity.ContentProgress{},
 	)
 
