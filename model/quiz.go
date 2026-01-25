@@ -131,3 +131,26 @@ type MatchingOption struct {
 	OptionID   uuid.UUID `json:"option_id"`
 	OptionText string    `json:"option_text"`
 }
+
+type SubmitAnswerRequest struct {
+	QuestionID        uuid.UUID            `json:"question_id" binding:"required"`
+	SelectedOptionID  *uuid.UUID           `json:"selected_option_id,omitempty"`
+	SelectedOptionIDs []uuid.UUID          `json:"selected_option_ids,omitempty"`
+	MatchingPairs     []MatchingPairAnswer `json:"matching_pairs,omitempty"`
+}
+
+type MatchingPairAnswer struct {
+	LeftOptionID  uuid.UUID `json:"left_option_id" binding:"required"`
+	RightOptionID uuid.UUID `json:"right_option_id" binding:"required"`
+}
+
+type SubmitAnswerResponse struct {
+	AnswerID     uuid.UUID `json:"answer_id"`
+	QuestionID   uuid.UUID `json:"question_id"`
+	IsCorrect    bool      `json:"is_correct"`
+	PointsEarned int       `json:"points_earned"`
+	MaxPoints    int       `json:"max_points"`
+
+	ShowFeedback  bool    `json:"show_feedback,omitempty"`
+	CorrectAnswer *string `json:"correct_answer,omitempty"`
+}
