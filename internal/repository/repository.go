@@ -21,6 +21,7 @@ type Repository struct {
 	ContentProgress   IContentProgressRepository
 	QuizConfiguration IQuizConfigurationRepository
 	QuizAttempts      IQuizAttemptsRepository
+	QuizAnswer        IQuizAnswerRepository
 }
 
 func NewRepository(db *gorm.DB) *Repository {
@@ -43,5 +44,6 @@ func NewRepository(db *gorm.DB) *Repository {
 		ContentProgress:   NewContentProgressRepository(db),
 		QuizConfiguration: NewQuizConfigurationRepository(db),
 		QuizAttempts:      NewQuizAttemptsRepository(db),
+		QuizAnswer:        NewQuizAnswerRepository(db),
 	}
 }
