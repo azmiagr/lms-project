@@ -20,15 +20,16 @@ type Service struct {
 }
 
 func NewService(repo *repository.Repository, bcrypt bcrypt.Interface, jwt jwt.Interface, supabase supabase.Interface) *Service {
+	elearningUserService := NewELearningUserService(repo.ELearningUser, repo.Otp, bcrypt, jwt, repo.School, repo.Team, repo.ExpHistory)
 	return &Service{
 		User:          NewUserService(repo.User, repo.Otp, bcrypt, jwt),
-		ELearningUser: NewELearningUserService(repo.ELearningUser, repo.Otp, bcrypt, jwt, repo.School, repo.Team),
+		ELearningUser: elearningUserService,
 		Province:      NewProvinceService(repo.Province),
 		City:          NewCityService(repo.City),
 		Team:          NewTeamService(repo.ELearningUser, repo.Team, repo.TeamMember, repo.School),
 		Course:        NewCourseService(repo.Course, supabase, repo.Topic, repo.Content, repo.Exam, repo.ELearningUser),
 		Topic:         NewTopicService(repo.Topic, repo.Course, repo.ContentProgress, repo.ContentBlock),
-		Content:       NewContentService(repo.Content, repo.ContentBlock, repo.Course, repo.Topic, supabase, repo.Question, repo.Option, repo.ContentProgress),
-		Quiz:          NewQuizService(repo.QuizConfiguration, repo.Content, repo.Topic, repo.Course, repo.Question, repo.Option, repo.ContentBlock, repo.QuizAttempts, repo.ELearningUser, repo.QuizAnswer),
+		Content:       NewContentService(repo.Content, repo.ContentBlock, repo.Course, repo.Topic, supabase, repo.Question, repo.Option, repo.ContentProgress, elearningUserService, repo.ELearningUser),
+		Quiz:          NewQuizService(repo.QuizConfiguration, repo.Content, repo.Topic, repo.Course, repo.Question, repo.Option, repo.ContentBlock, repo.QuizAttempts, repo.ELearningUser, repo.QuizAnswer, elearningUserService),
 	}
 }
