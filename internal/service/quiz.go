@@ -2,7 +2,9 @@ package service
 
 import (
 	"encoding/json"
+	"fmt"
 	"math/rand"
+	"strings"
 	"stuudi/entity"
 	"stuudi/internal/repository"
 	"stuudi/model"
@@ -23,6 +25,7 @@ type IQuizService interface {
 	GetQuizResults(teacherID, contentID uuid.UUID) (*model.QuizResultResponse, error)
 	StartQuiz(studentID, contentID uuid.UUID) (*model.StartQuizResponse, error)
 	SubmitAnswer(studentID, attemptID uuid.UUID, param *model.SubmitAnswerRequest) (*model.SubmitAnswerResponse, error)
+	SubmitQuiz(studentID, attemptID uuid.UUID) (*model.SubmitQuizResponse, error)
 }
 
 type QuizService struct {
@@ -468,7 +471,7 @@ func (s *QuizService) GetQuizResults(teacherID, contentID uuid.UUID) (*model.Qui
 		return nil, apperrors.InternalServer("failed to get attempts")
 	}
 	totalAttempts := len(attempts)
-	var totalScore int
+	var totalScore float64
 	var passedCount int
 	var attemptDetails []model.StudentAttemptDetail
 	for _, attempt := range attempts {
@@ -479,8 +482,11 @@ func (s *QuizService) GetQuizResults(teacherID, contentID uuid.UUID) (*model.Qui
 		if err != nil {
 			continue
 		}
-		totalScore += attempt.Score
-		percentage := float64(attempt.Score) / float64(attempt.TotalQuestion) * 100
+
+		if attempt.Score != nil {
+			totalScore += *attempt.Score
+		}
+		percentage := float64(*attempt.Score) / float64(attempt.TotalQuestion) * 100
 
 		if percentage >= config.PassingScore {
 			passedCount++
@@ -601,7 +607,7 @@ func (s *QuizService) StartQuiz(studentID, contentID uuid.UUID) (*model.StartQui
 		ElearningUserID: studentID,
 		StartedAt:       time.Now(),
 		FinishedAt:      nil,
-		Score:           0,
+		Score:           nil,
 		TotalQuestion:   len(selectedQuestions),
 		CorrectAnswer:   0,
 	}
@@ -709,6 +715,259 @@ func (s *QuizService) SubmitAnswer(studentID, attemptID uuid.UUID, param *model.
 		MaxPoints:    question.Points,
 		ShowFeedback: false,
 	}, nil
+}
+
+func (s *QuizService) SubmitQuiz(studentID, attemptID uuid.UUID) (*model.SubmitQuizResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	attempt, err := s.quizAttemptsRepo.GetAttempt(tx, attemptID)
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("attempt not found")
+		}
+		return nil, apperrors.InternalServer("failed to get attempt")
+	}
+
+	if attempt.ElearningUserID != studentID {
+		return nil, apperrors.Forbidden("this attempt does not belong to you")
+	}
+
+	if attempt.FinishedAt != nil {
+		return nil, apperrors.BadRequest("quiz attempt already finished")
+	}
+
+	content, err := s.contentRepo.GetContent(tx, model.ContentParam{
+		ContentID: attempt.ContentID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get content")
+	}
+
+	answers, err := s.quizAnswerRepo.GetAnswersByAttemptID(tx, attemptID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get answers")
+	}
+
+	questions, err := s.questionRepo.GetQuestionByContentID(tx, attempt.ContentID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get question")
+	}
+
+	totalScore := 0
+	maxScore := 0
+	correctCount := 0
+
+	questionMap := make(map[uuid.UUID]*entity.Question)
+	for _, question := range questions {
+		questionMap[question.QuestionID] = question
+		maxScore += question.Points
+	}
+
+	for _, answer := range answers {
+		if answer.IsCorrect {
+			if question, exists := questionMap[answer.QuestionID]; exists {
+				totalScore += question.Points
+				correctCount++
+			}
+		}
+	}
+
+	scorePercentage := float64(0)
+	if maxScore > 0 {
+		scorePercentage = (float64(totalScore) / float64(maxScore)) * 100
+	}
+
+	config, err := s.quizConfigRepo.GetConfig(tx, model.ConfigParam{
+		ContentID: attempt.ContentID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get config")
+	}
+
+	status := "failed"
+	if scorePercentage >= config.PassingScore {
+		status = "passed"
+	}
+
+	now := time.Now()
+	attempt.FinishedAt = &now
+	attempt.Score = &scorePercentage
+
+	err = s.quizAttemptsRepo.UpdateAttempt(tx, attempt)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to update attempt")
+	}
+
+	timeTaken := now.Sub(attempt.StartedAt)
+	timeTakenStr := formatDuration(timeTaken)
+
+	questionResults := buildQuestionResults(questions, answers)
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.SubmitQuizResponse{
+		AttemptID:       attemptID,
+		ContentID:       attempt.ContentID,
+		ContentTitle:    content.Title,
+		Score:           scorePercentage,
+		MaxScore:        maxScore,
+		PassingScore:    config.PassingScore,
+		Status:          status,
+		TotalQuestions:  len(questions),
+		CorrectAnswers:  correctCount,
+		FinishedAt:      now,
+		TimeTaken:       timeTakenStr,
+		QuestionResults: questionResults,
+	}, nil
+}
+
+func buildQuestionResults(questions []*entity.Question, answers []*entity.QuizAnswer) []model.QuestionResult {
+	results := make([]model.QuestionResult, 0)
+	answerMap := make(map[uuid.UUID]*entity.QuizAnswer)
+
+	for _, answer := range answers {
+		answerMap[answer.QuestionID] = answer
+	}
+	for _, question := range questions {
+		answer, answered := answerMap[question.QuestionID]
+		result := model.QuestionResult{
+			QuestionID:   question.QuestionID,
+			QuestionText: question.QuestionText,
+			QuestionType: question.QuestionType,
+			MaxPoints:    question.Points,
+		}
+		if answered {
+			result.IsCorrect = answer.IsCorrect
+			if answer.IsCorrect {
+				result.PointsEarned = question.Points
+			} else {
+				result.PointsEarned = 0
+			}
+
+			yourAnswer := buildAnswerString(question, answer)
+			result.YourAnswer = &yourAnswer
+		} else {
+			result.IsCorrect = false
+			result.PointsEarned = 0
+			notAnswered := "Not answered"
+			result.YourAnswer = &notAnswered
+		}
+
+		correctAnswer := buildCorrectAnswerString(question)
+		result.CorrectAnswer = &correctAnswer
+
+		if question.Explanation != nil {
+			result.Explanation = question.Explanation
+		}
+		results = append(results, result)
+	}
+	return results
+}
+
+func buildAnswerString(question *entity.Question, answer *entity.QuizAnswer) string {
+	switch question.QuestionType {
+	case "single":
+		if answer.SelectedOptionID != nil {
+			for _, opt := range question.Options {
+				if opt.OptionID == *answer.SelectedOptionID {
+					return opt.OptionText
+				}
+			}
+		}
+		return "Not answered"
+	case "multiple":
+		if answer.SelectedOptions != nil {
+			var selectedIDs []uuid.UUID
+			json.Unmarshal([]byte(*answer.SelectedOptions), &selectedIDs)
+			var texts []string
+			for _, opt := range question.Options {
+				for _, selectedID := range selectedIDs {
+					if opt.OptionID == selectedID {
+						texts = append(texts, opt.OptionText)
+					}
+				}
+			}
+			return strings.Join(texts, ", ")
+		}
+		return "Not answered"
+	case "matching":
+		if answer.SelectedOptions != nil {
+			var pairs []model.MatchingPairAnswer
+			json.Unmarshal([]byte(*answer.SelectedOptions), &pairs)
+			var pairTexts []string
+			for _, pair := range pairs {
+				leftText := ""
+				rightText := ""
+				for _, opt := range question.Options {
+					if opt.OptionID == pair.LeftOptionID {
+						leftText = opt.OptionText
+					}
+					if opt.OptionID == pair.RightOptionID {
+						rightText = opt.OptionText
+					}
+				}
+				pairTexts = append(pairTexts, fmt.Sprintf("%s → %s", leftText, rightText))
+			}
+			return strings.Join(pairTexts, "; ")
+		}
+		return "Not answered"
+	}
+	return "Unknown"
+}
+
+func formatDuration(d time.Duration) string {
+	hours := int(d.Hours())
+	minutes := int(d.Minutes()) % 60
+	seconds := int(d.Seconds()) % 60
+	if hours > 0 {
+		return fmt.Sprintf("%dh %dm %ds", hours, minutes, seconds)
+	} else if minutes > 0 {
+		return fmt.Sprintf("%dm %ds", minutes, seconds)
+	}
+	return fmt.Sprintf("%ds", seconds)
+}
+
+func buildCorrectAnswerString(question *entity.Question) string {
+	switch question.QuestionType {
+	case "single":
+		for _, opt := range question.Options {
+			if opt.IsCorrect != nil && *opt.IsCorrect {
+				return opt.OptionText
+			}
+		}
+	case "multiple":
+		var texts []string
+		for _, opt := range question.Options {
+			if opt.IsCorrect != nil && *opt.IsCorrect {
+				texts = append(texts, opt.OptionText)
+			}
+		}
+		return strings.Join(texts, ", ")
+	case "matching":
+		pairs := make(map[string]string)
+		for _, opt := range question.Options {
+			if opt.Side != nil && *opt.Side == "left" && opt.MatchingPair != nil {
+				for _, rightOpt := range question.Options {
+					if rightOpt.MatchingPair != nil && *rightOpt.MatchingPair == *opt.MatchingPair {
+						if rightOpt.Side != nil && *rightOpt.Side == "right" {
+							pairs[opt.OptionText] = rightOpt.OptionText
+							break
+						}
+					}
+				}
+			}
+		}
+		var pairTexts []string
+		for left, right := range pairs {
+			pairTexts = append(pairTexts, fmt.Sprintf("%s → %s", left, right))
+		}
+		return strings.Join(pairTexts, "; ")
+	}
+	return "Unknown"
 }
 
 func (s *QuizService) createRegulerQuestion(tx *gorm.DB, question *entity.Question, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
