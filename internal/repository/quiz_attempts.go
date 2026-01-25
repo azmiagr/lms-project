@@ -12,6 +12,7 @@ type IQuizAttemptsRepository interface {
 	GetAttemptsByContentID(tx *gorm.DB, contentID uuid.UUID) ([]*entity.QuizAttempts, error)
 	GetAttempt(tx *gorm.DB, attemptID uuid.UUID) (*entity.QuizAttempts, error)
 	GetActiveAttempt(tx *gorm.DB, contentID, studentID uuid.UUID) (*entity.QuizAttempts, error)
+	UpdateAttempt(tx *gorm.DB, attempt *entity.QuizAttempts) error
 }
 
 type QuizAttemptsRepository struct {
@@ -62,4 +63,12 @@ func (r *QuizAttemptsRepository) GetActiveAttempt(tx *gorm.DB, contentID, studen
 		return nil, err
 	}
 	return &attempt, nil
+}
+
+func (r *QuizAttemptsRepository) UpdateAttempt(tx *gorm.DB, attempt *entity.QuizAttempts) error {
+	err := tx.Save(attempt).Error
+	if err != nil {
+		return err
+	}
+	return nil
 }

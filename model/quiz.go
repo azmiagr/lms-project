@@ -89,7 +89,7 @@ type StudentAttemptDetail struct {
 	StudentID      uuid.UUID  `json:"student_id"`
 	StudentName    string     `json:"student_name"`
 	StudentEmail   string     `json:"student_email"`
-	Score          int        `json:"score"`
+	Score          *float64   `json:"score"`
 	TotalQuestions int        `json:"total_questions"`
 	CorrectAnswers int        `json:"correct_answers"`
 	Percentage     float64    `json:"percentage"`
@@ -130,4 +130,54 @@ type OptionForQuiz struct {
 type MatchingOption struct {
 	OptionID   uuid.UUID `json:"option_id"`
 	OptionText string    `json:"option_text"`
+}
+
+type SubmitAnswerRequest struct {
+	QuestionID        uuid.UUID            `json:"question_id" binding:"required"`
+	SelectedOptionID  *uuid.UUID           `json:"selected_option_id,omitempty"`
+	SelectedOptionIDs []uuid.UUID          `json:"selected_option_ids,omitempty"`
+	MatchingPairs     []MatchingPairAnswer `json:"matching_pairs,omitempty"`
+}
+
+type MatchingPairAnswer struct {
+	LeftOptionID  uuid.UUID `json:"left_option_id" binding:"required"`
+	RightOptionID uuid.UUID `json:"right_option_id" binding:"required"`
+}
+
+type SubmitAnswerResponse struct {
+	AnswerID     uuid.UUID `json:"answer_id"`
+	QuestionID   uuid.UUID `json:"question_id"`
+	IsCorrect    bool      `json:"is_correct"`
+	PointsEarned int       `json:"points_earned"`
+	MaxPoints    int       `json:"max_points"`
+
+	ShowFeedback  bool    `json:"show_feedback,omitempty"`
+	CorrectAnswer *string `json:"correct_answer,omitempty"`
+}
+
+type SubmitQuizResponse struct {
+	AttemptID       uuid.UUID        `json:"attempt_id"`
+	ContentID       uuid.UUID        `json:"content_id"`
+	ContentTitle    string           `json:"content_title"`
+	Score           float64          `json:"score"`
+	MaxScore        int              `json:"max_score"`
+	PassingScore    float64          `json:"passing_score"`
+	Status          string           `json:"status"`
+	TotalQuestions  int              `json:"total_questions"`
+	CorrectAnswers  int              `json:"correct_answers"`
+	FinishedAt      time.Time        `json:"finished_at"`
+	TimeTaken       string           `json:"time_taken"`
+	QuestionResults []QuestionResult `json:"question_results,omitempty"`
+}
+
+type QuestionResult struct {
+	QuestionID    uuid.UUID `json:"question_id"`
+	QuestionText  string    `json:"question_text"`
+	QuestionType  string    `json:"question_type"`
+	IsCorrect     bool      `json:"is_correct"`
+	PointsEarned  int       `json:"points_earned"`
+	MaxPoints     int       `json:"max_points"`
+	YourAnswer    *string   `json:"your_answer,omitempty"`
+	CorrectAnswer *string   `json:"correct_answer,omitempty"`
+	Explanation   *string   `json:"explanation,omitempty"`
 }
