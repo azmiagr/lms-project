@@ -192,4 +192,6 @@ type MarkCompleteResponse struct {
 	ContentID   uuid.UUID  `json:"content_id"`
 	IsCompleted bool       `json:"is_completed"`
 	CompletedAt *time.Time `json:"completed_at"`
+	ExpGained   int        `json:"exp_gained"`
+	TotalExp    int        `json:"total_exp"`
 }
