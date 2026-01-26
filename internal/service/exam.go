@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"math/rand"
 	"stuudi/entity"
 	"stuudi/internal/repository"
@@ -21,6 +22,7 @@ type IExamService interface {
 	ViewExamResults(teacherID, examID uuid.UUID) (*model.ViewExamResultsResponse, error)
 	AccessExam(studentID uuid.UUID, examCode string) (*model.AccessExamResponse, error)
 	StartExamAttempt(studentID, examID uuid.UUID) (*model.StartExamResponse, error)
+	SubmitExamAnswer(studentID, attemptID uuid.UUID, param *model.SubmitExamAnswerRequest) (*model.SubmitExamAnswerResponse, error)
 }
 
 type ExamService struct {
@@ -33,9 +35,10 @@ type ExamService struct {
 	topicRepo           repository.ITopicRepository
 	contentProgressRepo repository.IContentProgressRepository
 	contentRepo         repository.IContentRepository
+	examAnswerRepo      repository.IExamAnswerRepository
 }
 
-func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, elearningUserRepo repository.IELearningUserRepository, topicRepo repository.ITopicRepository, contentProgressRepo repository.IContentProgressRepository, contentRepo repository.IContentRepository) IExamService {
+func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, elearningUserRepo repository.IELearningUserRepository, topicRepo repository.ITopicRepository, contentProgressRepo repository.IContentProgressRepository, contentRepo repository.IContentRepository, examAnswerRepo repository.IExamAnswerRepository) IExamService {
 	return &ExamService{
 		db:                  mariadb.Connection,
 		examRepo:            examRepo,
@@ -46,6 +49,7 @@ func NewExamService(examRepo repository.IExamRepository, courseRepo repository.I
 		topicRepo:           topicRepo,
 		contentProgressRepo: contentProgressRepo,
 		contentRepo:         contentRepo,
+		examAnswerRepo:      examAnswerRepo,
 	}
 }
 
@@ -634,6 +638,90 @@ func (s *ExamService) StartExamAttempt(studentID, examID uuid.UUID) (*model.Star
 		StartedAt: startedAt,
 		EndsAt:    endsAt,
 		Questions: questionViews,
+	}, nil
+
+}
+
+func (s *ExamService) SubmitExamAnswer(studentID, attemptID uuid.UUID, param *model.SubmitExamAnswerRequest) (*model.SubmitExamAnswerResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	attempt, err := s.examRepo.GetExamAttempt(tx, attemptID)
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("attempt not found")
+		}
+		return nil, apperrors.InternalServer("failed to get attempt")
+	}
+
+	if attempt.ElearningUserID != studentID {
+		return nil, apperrors.Forbidden("this is not your attempt")
+	}
+
+	if attempt.SubmittedAt != nil {
+		return nil, apperrors.BadRequest("attempt already submitted")
+	}
+
+	question, err := s.questionRepo.GetQuestion(tx, model.QuestionParam{
+		QuestionID: param.QuestionID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("question not found")
+		}
+		return nil, apperrors.InternalServer("failed to get question")
+	}
+	if question.ExamID == nil || *question.ExamID != attempt.ExamID {
+		return nil, apperrors.BadRequest("question does not belong to this exam")
+	}
+
+	var selectedOptionsJSON *string
+	if len(param.SelectedOptionID) > 0 {
+		jsonBytes, _ := json.Marshal(param.SelectedOptionID)
+		jsonStr := string(jsonBytes)
+		selectedOptionsJSON = &jsonStr
+	}
+
+	existingAnswer, err := s.examAnswerRepo.GetAnswerByAttemptAndQuestion(tx, attemptID, param.QuestionID)
+	if err == gorm.ErrRecordNotFound {
+		answer := &entity.ExamAnswer{
+			AnswerID:        uuid.New(),
+			AttemptID:       attemptID,
+			QuestionID:      param.QuestionID,
+			SelectedOptions: selectedOptionsJSON,
+			IsCorrect:       false,
+		}
+		err = s.examAnswerRepo.CreateExamAnswer(tx, answer)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to save answer")
+		}
+		err = tx.Commit().Error
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to commit transaction")
+		}
+		return &model.SubmitExamAnswerResponse{
+			AnswerID:   answer.AnswerID,
+			QuestionID: param.QuestionID,
+			Saved:      true,
+			Message:    "answer saved successfully",
+		}, nil
+	}
+
+	existingAnswer.SelectedOptions = selectedOptionsJSON
+	err = s.examAnswerRepo.UpdateExamAnswer(tx, existingAnswer)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to update answer")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+	return &model.SubmitExamAnswerResponse{
+		AnswerID:   existingAnswer.AnswerID,
+		QuestionID: param.QuestionID,
+		Saved:      true,
+		Message:    "answer updated successfully",
 	}, nil
 
 }

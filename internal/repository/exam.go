@@ -20,6 +20,7 @@ type IExamRepository interface {
 	CountUserExamAttempts(tx *gorm.DB, examID, userID uuid.UUID) (int, error)
 	GetExamAttempts(tx *gorm.DB, examID uuid.UUID) ([]*entity.ExamAttempt, error)
 	GetActiveExamAttempt(tx *gorm.DB, examID, userID uuid.UUID) (*entity.ExamAttempt, error)
+	GetExamAttempt(tx *gorm.DB, attemptID uuid.UUID) (*entity.ExamAttempt, error)
 }
 
 type ExamRepository struct {
@@ -126,4 +127,14 @@ func (r *ExamRepository) GetActiveExamAttempt(tx *gorm.DB, examID, userID uuid.U
 	err := tx.Where("exam_id = ? AND elearning_user_id = ? AND finished_at IS NULL", examID, userID).
 		First(&attempt).Error
 	return &attempt, err
+}
+
+func (r *ExamRepository) GetExamAttempt(tx *gorm.DB, attemptID uuid.UUID) (*entity.ExamAttempt, error) {
+	var attempt entity.ExamAttempt
+	err := tx.Where("attempt_id = ?", attemptID).First(&attempt).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return &attempt, nil
 }
