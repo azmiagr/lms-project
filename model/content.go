@@ -176,7 +176,8 @@ type OptionDetail struct {
 
 type AddQuestionRequest struct {
 	QuestionText string              `json:"question_text" binding:"required"`
-	QuestionType string              `json:"question_type" binding:"required,oneof=single multiple"`
+	QuestionType string              `json:"question_type" binding:"required,oneof=single multiple matching"`
+	Difficulty   string              `json:"difficulty" binding:"required,oneof=easy medium hard"`
 	Options      []QuizOptionRequest `json:"options" binding:"required,min=2"`
 }
 
@@ -184,6 +185,7 @@ type AddQuestionResponse struct {
 	QuestionID   uuid.UUID      `json:"question_id"`
 	QuestionText string         `json:"question_text"`
 	QuestionType string         `json:"question_type"`
+	Difficulty   string         `json:"difficulty"`
 	Points       int            `json:"points"`
 	Options      []OptionDetail `json:"options"`
 }

@@ -64,6 +64,7 @@ func (r *Rest) MountEndpoint() {
 	teacher.POST("/content/:contentID/blocks/quiz", r.AddQuizBlock)
 	teacher.POST("/blocks/:blockID/questions", r.AddQuestionToQuizBlock)
 	teacher.POST("/courses/:courseID/exam", r.CreateExam)
+	teacher.POST("/exams/:examID/questions", r.AddQuestionToExam)
 	teacher.PATCH("/topics/:topicID", r.UpdateTopic)
 	teacher.PATCH("/courses/:courseID/topics/reorder", r.ReorderTopics)
 	teacher.PATCH("/content/:contentID", r.UpdateContent)
