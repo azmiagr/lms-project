@@ -122,3 +122,15 @@ type ExamOptionView struct {
 	MatchingPair *uuid.UUID `json:"matching_pair"`
 	Sequence     int        `json:"sequence"`
 }
+
+type SubmitExamAnswerRequest struct {
+	QuestionID       uuid.UUID   `json:"question_id" binding:"required"`
+	SelectedOptionID []uuid.UUID `json:"selected_option_id"`
+}
+
+type SubmitExamAnswerResponse struct {
+	AnswerID   uuid.UUID `json:"answer_id"`
+	QuestionID uuid.UUID `json:"question_id"`
+	Saved      bool      `json:"saved"`
+	Message    string    `json:"message"`
+}
