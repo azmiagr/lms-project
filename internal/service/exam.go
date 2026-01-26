@@ -17,6 +17,7 @@ type IExamService interface {
 	CreateExam(teacherID, courseID uuid.UUID, param *model.CreateExamRequest) (*model.ExamResponse, error)
 	AddQuestionToExam(teacherID, examID uuid.UUID, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error)
 	UpdateExam(teacherID, examID uuid.UUID, param *model.UpdateExamRequest) (*model.ExamResponse, error)
+	DeleteExam(teacherID, examID uuid.UUID) error
 }
 
 type ExamService struct {
@@ -256,6 +257,42 @@ func (s *ExamService) UpdateExam(teacherID, examID uuid.UUID, param *model.Updat
 		CreatedAt:    exam.CreatedAt,
 		UpdatedAt:    exam.UpdatedAt,
 	}, nil
+}
+
+func (s *ExamService) DeleteExam(teacherID, examID uuid.UUID) error {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamID: examID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return apperrors.NotFound("exam not found")
+		}
+		return apperrors.InternalServer("failed to get exam")
+	}
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, exam.CourseID, teacherID)
+	if err != nil {
+		return apperrors.InternalServer("failed to check if user is teaching")
+	}
+
+	if !isTeaching {
+		return apperrors.Forbidden("user is not teaching this course")
+	}
+
+	err = s.examRepo.DeleteExam(tx, examID)
+	if err != nil {
+		return apperrors.InternalServer("failed to delete exam")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return nil
 }
 
 func (s *ExamService) createRegularQuestion(tx *gorm.DB, question *entity.Question, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
