@@ -134,3 +134,44 @@ type SubmitExamAnswerResponse struct {
 	Saved      bool      `json:"saved"`
 	Message    string    `json:"message"`
 }
+
+type ResumeExamResponse struct {
+	AttemptID     uuid.UUID                `json:"attempt_id"`
+	ExamID        uuid.UUID                `json:"exam_id"`
+	Title         string                   `json:"title"`
+	Duration      int                      `json:"duration"`
+	StartedAt     time.Time                `json:"started_at"`
+	EndsAt        time.Time                `json:"ends_at"`
+	TimeRemaining int                      `json:"time_remaining"`
+	Questions     []ExamQuestionWithAnswer `json:"questions"`
+}
+type ExamQuestionWithAnswer struct {
+	QuestionID   uuid.UUID        `json:"question_id"`
+	QuestionText string           `json:"question_text"`
+	QuestionType string           `json:"question_type"`
+	Points       int              `json:"points"`
+	Sequence     int              `json:"sequence"`
+	Options      []ExamOptionView `json:"options"`
+	SavedAnswer  []uuid.UUID      `json:"saved_answer"`
+	IsAnswered   bool             `json:"is_answered"`
+}
+
+type SubmitExamFinalResponse struct {
+	AttemptID       uuid.UUID            `json:"attempt_id"`
+	ExamID          uuid.UUID            `json:"exam_id"`
+	Score           float64              `json:"score"`
+	TotalPoints     int                  `json:"total_points"`
+	PassingScore    float64              `json:"passing_score"`
+	Status          string               `json:"status"`
+	SubmittedAt     time.Time            `json:"submitted_at"`
+	QuestionResults []ExamQuestionResult `json:"question_results"`
+}
+
+type ExamQuestionResult struct {
+	QuestionID   uuid.UUID `json:"question_id"`
+	QuestionText string    `json:"question_text"`
+	QuestionType string    `json:"question_type"`
+	Points       int       `json:"points"`
+	IsCorrect    bool      `json:"is_correct"`
+	PointsEarned float64   `json:"points_earned"`
+}
