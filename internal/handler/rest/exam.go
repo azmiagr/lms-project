@@ -152,3 +152,27 @@ func (r *Rest) ViewExamResults(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "exam results retrieved successfully", result)
 }
+
+func (r *Rest) AccessExam(c *gin.Context) {
+	var studentID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			studentID = u.ElearningUserID
+		}
+	}
+
+	var param model.AccessExamRequest
+	if err := c.ShouldBindJSON(&param); err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid request body", err)
+		return
+	}
+
+	result, err := r.service.Exam.AccessExam(studentID, param.ExamCode)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "exam accessed successfully", result)
+}
