@@ -10,6 +10,7 @@ import (
 
 type IExamRepository interface {
 	CreateExam(tx *gorm.DB, exam *entity.Exam) error
+	CreateExamAttempt(tx *gorm.DB, attempt *entity.ExamAttempt) error
 	GetExam(tx *gorm.DB, param model.ExamParam) (*entity.Exam, error)
 	GetExamByCourseID(tx *gorm.DB, courseID uuid.UUID) (*entity.Exam, error)
 	GetUserExamAttempt(tx *gorm.DB, examID, userID uuid.UUID) (*entity.ExamAttempt, error)
@@ -18,6 +19,7 @@ type IExamRepository interface {
 	CountActiveAttempts(tx *gorm.DB, examID uuid.UUID) (int64, error)
 	CountUserExamAttempts(tx *gorm.DB, examID, userID uuid.UUID) (int, error)
 	GetExamAttempts(tx *gorm.DB, examID uuid.UUID) ([]*entity.ExamAttempt, error)
+	GetActiveExamAttempt(tx *gorm.DB, examID, userID uuid.UUID) (*entity.ExamAttempt, error)
 }
 
 type ExamRepository struct {
@@ -30,6 +32,15 @@ func NewExamRepository(db *gorm.DB) IExamRepository {
 
 func (r *ExamRepository) CreateExam(tx *gorm.DB, exam *entity.Exam) error {
 	err := tx.Create(exam).Error
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *ExamRepository) CreateExamAttempt(tx *gorm.DB, attempt *entity.ExamAttempt) error {
+	err := tx.Create(attempt).Error
 	if err != nil {
 		return err
 	}
@@ -108,4 +119,11 @@ func (r *ExamRepository) GetExamAttempts(tx *gorm.DB, examID uuid.UUID) ([]*enti
 	}
 
 	return attempts, nil
+}
+
+func (r *ExamRepository) GetActiveExamAttempt(tx *gorm.DB, examID, userID uuid.UUID) (*entity.ExamAttempt, error) {
+	var attempt entity.ExamAttempt
+	err := tx.Where("exam_id = ? AND elearning_user_id = ? AND finished_at IS NULL", examID, userID).
+		First(&attempt).Error
+	return &attempt, err
 }
