@@ -75,6 +75,7 @@ func (r *Rest) MountEndpoint() {
 	teacher.PATCH("/blocks/media/:blockID", r.UpdateMediaBlock)
 	teacher.PATCH("/blocks/quiz/:blockID", r.UpdateQuizBlock)
 	teacher.PATCH("/questions/:questionID", r.UpdateQuestion)
+	teacher.PATCH("/exams/:examID", r.UpdateExam)
 	teacher.DELETE("/questions/:questionID", r.DeleteQuestion)
 	teacher.DELETE("/blocks/:blockID", r.DeleteBlock)
 	teacher.DELETE("/content/:contentID", r.DeleteContent)
