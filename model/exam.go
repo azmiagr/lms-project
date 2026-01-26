@@ -209,3 +209,20 @@ type ExamResultOptionView struct {
 	Side         *string    `json:"side"`
 	MatchingPair *uuid.UUID `json:"matching_pair"`
 }
+
+type GetMyExamAttemptsResponse struct {
+	Attempts []ExamAttemptSummary `json:"attempts"`
+	Total    int                  `json:"total"`
+}
+type ExamAttemptSummary struct {
+	AttemptID    uuid.UUID  `json:"attempt_id"`
+	ExamID       uuid.UUID  `json:"exam_id"`
+	ExamTitle    string     `json:"exam_title"`
+	CourseID     uuid.UUID  `json:"course_id"`
+	CourseName   string     `json:"course_name"`
+	Score        *float64   `json:"score"`
+	PassingScore float64    `json:"passing_score"`
+	Status       string     `json:"status"`
+	StartedAt    time.Time  `json:"started_at"`
+	SubmittedAt  *time.Time `json:"submitted_at"`
+}

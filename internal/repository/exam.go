@@ -22,6 +22,7 @@ type IExamRepository interface {
 	GetActiveExamAttempt(tx *gorm.DB, examID, userID uuid.UUID) (*entity.ExamAttempt, error)
 	GetExamAttempt(tx *gorm.DB, attemptID uuid.UUID) (*entity.ExamAttempt, error)
 	UpdateExamAttempt(tx *gorm.DB, attempt *entity.ExamAttempt) error
+	GetUserExamAttempts(tx *gorm.DB, userID uuid.UUID) ([]*entity.ExamAttempt, error)
 }
 
 type ExamRepository struct {
@@ -147,4 +148,12 @@ func (r *ExamRepository) UpdateExamAttempt(tx *gorm.DB, attempt *entity.ExamAtte
 	}
 
 	return nil
+}
+
+func (r *ExamRepository) GetUserExamAttempts(tx *gorm.DB, userID uuid.UUID) ([]*entity.ExamAttempt, error) {
+	var attempts []*entity.ExamAttempt
+	err := tx.Where("elearning_user_id = ?", userID).
+		Order("started_at DESC").
+		Find(&attempts).Error
+	return attempts, err
 }
