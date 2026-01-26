@@ -26,6 +26,7 @@ type IExamService interface {
 	ResumeExam(studentID, examID uuid.UUID) (*model.ResumeExamResponse, error)
 	SubmitExamFinal(studentID, attemptID uuid.UUID) (*model.SubmitExamFinalResponse, error)
 	ViewExamResult(studentID, attemptID uuid.UUID) (*model.ViewExamResultResponse, error)
+	GetMyExamAttempts(studentID uuid.UUID) (*model.GetMyExamAttemptsResponse, error)
 }
 
 type ExamService struct {
@@ -1066,6 +1067,99 @@ func (s *ExamService) ViewExamResult(studentID, attemptID uuid.UUID) (*model.Vie
 		QuestionDetails: questionDetails,
 	}, nil
 
+}
+
+func (s *ExamService) GetMyExamAttempts(studentID uuid.UUID) (*model.GetMyExamAttemptsResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	attempts, err := s.examRepo.GetUserExamAttempts(tx, studentID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get attempts")
+	}
+
+	examIDs := make([]uuid.UUID, 0)
+	examIDMap := make(map[uuid.UUID]bool)
+	for _, attempt := range attempts {
+		if !examIDMap[attempt.ExamID] {
+			examIDs = append(examIDs, attempt.ExamID)
+			examIDMap[attempt.ExamID] = true
+		}
+	}
+
+	examMap := make(map[uuid.UUID]*entity.Exam)
+	for _, examID := range examIDs {
+		exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+			ExamID: examID,
+		})
+		if err == nil {
+			examMap[examID] = exam
+		}
+	}
+
+	courseIDs := make([]uuid.UUID, 0)
+	courseIDMap := make(map[uuid.UUID]bool)
+	for _, exam := range examMap {
+		if !courseIDMap[exam.CourseID] {
+			courseIDs = append(courseIDs, exam.CourseID)
+			courseIDMap[exam.CourseID] = true
+		}
+	}
+
+	courseMap := make(map[uuid.UUID]*entity.Course)
+	for _, courseID := range courseIDs {
+		course, err := s.courseRepo.GetCourse(tx, model.GetCourse{
+			CourseID: courseID,
+		})
+		if err == nil {
+			courseMap[courseID] = course
+		}
+	}
+
+	attemptSummaries := make([]model.ExamAttemptSummary, 0)
+	for _, attempt := range attempts {
+		exam, examExists := examMap[attempt.ExamID]
+		if !examExists {
+			continue
+		}
+
+		course, courseExists := courseMap[exam.CourseID]
+		if !courseExists {
+			continue
+		}
+
+		status := "in_progress"
+		if attempt.SubmittedAt != nil {
+			if attempt.Score != nil && *attempt.Score >= exam.PassingScore {
+				status = "passed"
+			} else {
+				status = "failed"
+			}
+		}
+
+		attemptSummaries = append(attemptSummaries, model.ExamAttemptSummary{
+			AttemptID:    attempt.AttemptID,
+			ExamID:       exam.ExamID,
+			ExamTitle:    exam.Title,
+			CourseID:     course.CourseID,
+			CourseName:   course.Name,
+			Score:        attempt.Score,
+			PassingScore: exam.PassingScore,
+			Status:       status,
+			StartedAt:    attempt.StartedAt,
+			SubmittedAt:  attempt.SubmittedAt,
+		})
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.GetMyExamAttemptsResponse{
+		Attempts: attemptSummaries,
+		Total:    len(attemptSummaries),
+	}, nil
 }
 
 func (s *ExamService) getCorrectAnswer(question *entity.Question) []uuid.UUID {
