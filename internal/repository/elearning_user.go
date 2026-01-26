@@ -4,6 +4,7 @@ import (
 	"stuudi/entity"
 	"stuudi/model"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -13,6 +14,7 @@ type IELearningUserRepository interface {
 	GetELearningRoleByName(tx *gorm.DB, roleName string) (*entity.ELearningRole, error)
 	UpdateELearningUser(tx *gorm.DB, user *entity.ELearningUser) error
 	GetELearningRole(tx *gorm.DB, param model.UserParam) (*entity.ELearningRole, error)
+	GetUsersByIDs(tx *gorm.DB, userIDs []uuid.UUID) ([]*entity.ELearningUser, error)
 }
 
 type ELearningUserRepository struct {
@@ -35,12 +37,22 @@ func (r *ELearningUserRepository) CreateELearningUser(tx *gorm.DB, user *entity.
 
 func (r *ELearningUserRepository) GetELearningUser(tx *gorm.DB, param model.UserParam) (*entity.ELearningUser, error) {
 	var user entity.ELearningUser
-
 	err := tx.Preload("Team.TeamMembers").Where(&param).First(&user).Error
 	if err != nil {
 		return nil, err
 	}
 	return &user, nil
+}
+
+func (r *ELearningUserRepository) GetUsersByIDs(tx *gorm.DB, userIDs []uuid.UUID) ([]*entity.ELearningUser, error) {
+	var users []*entity.ELearningUser
+	err := tx.Preload("Team").
+		Where("elearning_user_id IN ?", userIDs).
+		Find(&users).Error
+	if err != nil {
+		return nil, err
+	}
+	return users, nil
 }
 
 func (r *ELearningUserRepository) GetELearningRoleByName(tx *gorm.DB, roleName string) (*entity.ELearningRole, error) {
