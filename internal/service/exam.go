@@ -18,23 +18,26 @@ type IExamService interface {
 	AddQuestionToExam(teacherID, examID uuid.UUID, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error)
 	UpdateExam(teacherID, examID uuid.UUID, param *model.UpdateExamRequest) (*model.ExamResponse, error)
 	DeleteExam(teacherID, examID uuid.UUID) error
+	ViewExamResults(teacherID, examID uuid.UUID) (*model.ViewExamResultsResponse, error)
 }
 
 type ExamService struct {
-	db           *gorm.DB
-	examRepo     repository.IExamRepository
-	courseRepo   repository.ICourseRepository
-	questionRepo repository.IQuestionRepository
-	optionRepo   repository.IOptionRepository
+	db                *gorm.DB
+	examRepo          repository.IExamRepository
+	courseRepo        repository.ICourseRepository
+	questionRepo      repository.IQuestionRepository
+	optionRepo        repository.IOptionRepository
+	elearningUserRepo repository.IELearningUserRepository
 }
 
-func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository) IExamService {
+func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, elearningUserRepo repository.IELearningUserRepository) IExamService {
 	return &ExamService{
-		db:           mariadb.Connection,
-		examRepo:     examRepo,
-		courseRepo:   courseRepo,
-		questionRepo: questionRepo,
-		optionRepo:   optionRepo,
+		db:                mariadb.Connection,
+		examRepo:          examRepo,
+		courseRepo:        courseRepo,
+		questionRepo:      questionRepo,
+		optionRepo:        optionRepo,
+		elearningUserRepo: elearningUserRepo,
 	}
 }
 
@@ -293,6 +296,167 @@ func (s *ExamService) DeleteExam(teacherID, examID uuid.UUID) error {
 	}
 
 	return nil
+}
+
+func (s *ExamService) ViewExamResults(teacherID, examID uuid.UUID) (*model.ViewExamResultsResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamID: examID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("exam not found")
+		}
+		return nil, apperrors.InternalServer("failed to get exam")
+	}
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, exam.CourseID, teacherID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check if user is teaching")
+	}
+
+	if !isTeaching {
+		return nil, apperrors.Forbidden("user is not teaching this course")
+	}
+
+	attempts, err := s.examRepo.GetExamAttempts(tx, examID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get exam attempts")
+	}
+
+	studentIDMap := make(map[uuid.UUID]bool)
+	for _, attempt := range attempts {
+		studentIDMap[attempt.ElearningUserID] = true
+	}
+
+	studentIDs := make([]uuid.UUID, 0, len(studentIDMap))
+	for studentID := range studentIDMap {
+		studentIDs = append(studentIDs, studentID)
+	}
+
+	students, err := s.elearningUserRepo.GetUsersByIDs(tx, studentIDs)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get users")
+	}
+
+	studentMap := make(map[uuid.UUID]*entity.ELearningUser)
+	for _, user := range students {
+		studentMap[user.ElearningUserID] = user
+	}
+
+	attemptResponses := make([]model.StudentExamAttempt, 0)
+
+	attemptCountMap := make(map[uuid.UUID]int)
+	for _, attempt := range attempts {
+		attemptCountMap[attempt.ElearningUserID]++
+	}
+
+	for _, attempt := range attempts {
+		student := studentMap[attempt.ElearningUserID]
+		if student == nil {
+			continue
+		}
+
+		status := "in_progress"
+		if attempt.SubmittedAt != nil {
+			if attempt.Score != nil && *attempt.Score >= exam.PassingScore {
+				status = "passed"
+			} else {
+				status = "failed"
+			}
+		}
+
+		var teamName *string
+		if student.Team != nil {
+			teamName = &student.Team.Name
+		}
+
+		attemptResponses = append(attemptResponses, model.StudentExamAttempt{
+			StudentID:    student.ElearningUserID,
+			StudentName:  student.FirstName + " " + student.LastName,
+			StudentEmail: student.Email,
+			TeamName:     teamName,
+			AttemptID:    attempt.AttemptID,
+			Score:        attempt.Score,
+			Status:       status,
+			AttemptCount: attemptCountMap[student.ElearningUserID],
+			StartedAt:    attempt.StartedAt,
+			FinishedAt:   attempt.SubmittedAt,
+		})
+	}
+
+	stats := calculateExamStatistics(attempts, exam.PassingScore)
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.ViewExamResultsResponse{
+		ExamID:       exam.ExamID,
+		ExamTitle:    exam.Title,
+		PassingScore: exam.PassingScore,
+		Statistics:   stats,
+		Attempts:     attemptResponses,
+	}, nil
+
+}
+
+func calculateExamStatistics(attempts []*entity.ExamAttempt, passingScore float64) model.ExamStatistics {
+	stats := model.ExamStatistics{
+		TotalAttempts: len(attempts),
+	}
+
+	if len(attempts) == 0 {
+		return stats
+	}
+
+	var totalScore float64
+	var scoreCount int
+	var highestScore float64
+	var lowestScore float64 = 100.0
+	var passedCount int
+	var failedCount int
+
+	studentMap := make(map[uuid.UUID]bool)
+
+	for _, attempt := range attempts {
+		studentMap[attempt.ElearningUserID] = true
+
+		if attempt.Score != nil {
+			score := *attempt.Score
+			totalScore += score
+			scoreCount++
+
+			if score > highestScore {
+				highestScore = score
+			}
+			if score < lowestScore {
+				lowestScore = score
+			}
+
+			if score >= passingScore {
+				passedCount++
+			} else {
+				failedCount++
+			}
+		}
+	}
+
+	stats.TotalStudents = len(studentMap)
+
+	if scoreCount > 0 {
+		stats.AverageScore = totalScore / float64(scoreCount)
+		stats.HighestScore = highestScore
+		stats.LowestScore = lowestScore
+		stats.PassedStudents = passedCount
+		stats.FailedStudents = failedCount
+		stats.PassRate = (float64(passedCount) / float64(scoreCount)) * 100
+	}
+
+	return stats
 }
 
 func (s *ExamService) createRegularQuestion(tx *gorm.DB, question *entity.Question, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
