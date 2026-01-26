@@ -15,19 +15,24 @@ import (
 
 type IExamService interface {
 	CreateExam(teacherID, courseID uuid.UUID, param *model.CreateExamRequest) (*model.ExamResponse, error)
+	AddQuestionToExam(teacherID, examID uuid.UUID, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error)
 }
 
 type ExamService struct {
-	db         *gorm.DB
-	examRepo   repository.IExamRepository
-	courseRepo repository.ICourseRepository
+	db           *gorm.DB
+	examRepo     repository.IExamRepository
+	courseRepo   repository.ICourseRepository
+	questionRepo repository.IQuestionRepository
+	optionRepo   repository.IOptionRepository
 }
 
-func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository) IExamService {
+func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository) IExamService {
 	return &ExamService{
-		db:         mariadb.Connection,
-		examRepo:   examRepo,
-		courseRepo: courseRepo,
+		db:           mariadb.Connection,
+		examRepo:     examRepo,
+		courseRepo:   courseRepo,
+		questionRepo: questionRepo,
+		optionRepo:   optionRepo,
 	}
 }
 
@@ -112,6 +117,187 @@ func (s *ExamService) CreateExam(teacherID, courseID uuid.UUID, param *model.Cre
 		CreatedAt:    exam.CreatedAt,
 		UpdatedAt:    exam.UpdatedAt,
 	}, nil
+}
+
+func (s *ExamService) AddQuestionToExam(teacherID, examID uuid.UUID, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamID: examID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("exam not found")
+		}
+		return nil, apperrors.InternalServer("failed to get exam")
+	}
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, exam.CourseID, teacherID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check if user is teaching")
+	}
+
+	if !isTeaching {
+		return nil, apperrors.Forbidden("user is not teaching this course")
+	}
+
+	validTypes := map[string]bool{
+		"single":   true,
+		"multiple": true,
+		"matching": true,
+	}
+
+	if !validTypes[param.QuestionType] {
+		return nil, apperrors.BadRequest("invalid question type")
+	}
+
+	points := calculatePoints(param.Difficulty)
+
+	existingQuestions, _ := s.questionRepo.GetQuestionByExamID(tx, examID)
+	sequence := len(existingQuestions) + 1
+
+	question := &entity.Question{
+		QuestionID:   uuid.New(),
+		ExamID:       &examID,
+		QuestionText: param.QuestionText,
+		QuestionType: param.QuestionType,
+		Difficulty:   param.Difficulty,
+		Points:       points,
+		Explanation:  param.Explanation,
+		Sequence:     sequence,
+	}
+
+	err = s.questionRepo.CreateQuestion(tx, question)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to create question")
+	}
+
+	if param.QuestionType == "matching" {
+		return s.createMatchingQuestion(tx, question, param)
+	} else {
+		return s.createRegularQuestion(tx, question, param)
+	}
+}
+
+func (s *ExamService) createRegularQuestion(tx *gorm.DB, question *entity.Question, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
+	options := make([]entity.Option, 0)
+	for i, optReq := range param.Options {
+		option := entity.Option{
+			OptionID:   uuid.New(),
+			QuestionID: question.QuestionID,
+			OptionText: optReq.Text,
+			IsCorrect:  &optReq.IsCorrect,
+			Sequence:   i + 1,
+		}
+
+		err := s.optionRepo.CreateOption(tx, &option)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to create option")
+		}
+
+		options = append(options, option)
+	}
+
+	err := tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	optionResponses := make([]model.OptionDetail, len(options))
+	for i, opt := range options {
+		optionResponses[i] = model.OptionDetail{
+			OptionID:   opt.OptionID,
+			OptionText: opt.OptionText,
+			Sequence:   opt.Sequence,
+		}
+	}
+
+	return &model.AddQuestionToQuizResponse{
+		QuestionID:   question.QuestionID,
+		QuestionText: question.QuestionText,
+		QuestionType: question.QuestionType,
+		Difficulty:   question.Difficulty,
+		Points:       question.Points,
+		Explanation:  question.Explanation,
+		Sequence:     question.Sequence,
+		Options:      optionResponses,
+	}, nil
+}
+
+func (s *ExamService) createMatchingQuestion(tx *gorm.DB, question *entity.Question, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
+	var matchingPairDetails []model.MatchingPairDetails
+
+	for i, pair := range param.MatchingPairs {
+		pairID := uuid.New()
+		leftSide := "left"
+		rightSide := "right"
+
+		leftOption := &entity.Option{
+			OptionID:     uuid.New(),
+			QuestionID:   question.QuestionID,
+			OptionText:   pair.LeftText,
+			IsCorrect:    nil,
+			Side:         &leftSide,
+			MatchingPair: &pairID,
+			Sequence:     i + 1,
+		}
+
+		err := s.optionRepo.CreateOption(tx, leftOption)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to create left option")
+		}
+
+		rightOption := &entity.Option{
+			OptionID:     uuid.New(),
+			QuestionID:   question.QuestionID,
+			OptionText:   pair.RightText,
+			IsCorrect:    nil,
+			Side:         &rightSide,
+			MatchingPair: &pairID,
+			Sequence:     i + 1,
+		}
+
+		err = s.optionRepo.CreateOption(tx, rightOption)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to create right option")
+		}
+
+		matchingPairDetails = append(matchingPairDetails, model.MatchingPairDetails{
+			PairID:    pairID,
+			LeftText:  pair.LeftText,
+			RightText: pair.RightText,
+		})
+	}
+
+	err := tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.AddQuestionToQuizResponse{
+		QuestionID:    question.QuestionID,
+		QuestionText:  question.QuestionText,
+		QuestionType:  question.QuestionType,
+		Difficulty:    question.Difficulty,
+		Points:        question.Points,
+		Explanation:   question.Explanation,
+		Sequence:      question.Sequence,
+		MatchingPairs: matchingPairDetails,
+	}, nil
+}
+
+func calculatePoints(difficulty string) int {
+	switch difficulty {
+	case "easy":
+		return 1
+	case "medium":
+		return 2
+	case "hard":
+		return 3
+	default:
+		return 1
+	}
 }
 
 func (s *ExamService) generateExamCode(tx *gorm.DB) (string, error) {
