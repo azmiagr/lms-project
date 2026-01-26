@@ -99,7 +99,7 @@ func (r *ExamRepository) DeleteExam(tx *gorm.DB, examID uuid.UUID) error {
 func (r *ExamRepository) CountActiveAttempts(tx *gorm.DB, examID uuid.UUID) (int64, error) {
 	var count int64
 	err := tx.Model(&entity.ExamAttempt{}).
-		Where("exam_id = ? AND finished_at IS NULL", examID).
+		Where("exam_id = ? AND submitted_at IS NULL", examID).
 		Count(&count).Error
 	return count, err
 }
@@ -124,7 +124,7 @@ func (r *ExamRepository) GetExamAttempts(tx *gorm.DB, examID uuid.UUID) ([]*enti
 
 func (r *ExamRepository) GetActiveExamAttempt(tx *gorm.DB, examID, userID uuid.UUID) (*entity.ExamAttempt, error) {
 	var attempt entity.ExamAttempt
-	err := tx.Where("exam_id = ? AND elearning_user_id = ? AND finished_at IS NULL", examID, userID).
+	err := tx.Where("exam_id = ? AND elearning_user_id = ? AND submitted_at IS NULL", examID, userID).
 		First(&attempt).Error
 	return &attempt, err
 }
