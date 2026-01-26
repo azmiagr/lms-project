@@ -97,3 +97,28 @@ type AccessExamResponse struct {
 	CanStart       bool       `json:"can_start"`
 	Message        string     `json:"message"`
 }
+
+type StartExamResponse struct {
+	AttemptID uuid.UUID          `json:"attempt_id"`
+	ExamID    uuid.UUID          `json:"exam_id"`
+	Title     string             `json:"title"`
+	Duration  int                `json:"duration"`
+	StartedAt time.Time          `json:"started_at"`
+	EndsAt    time.Time          `json:"ends_at"`
+	Questions []ExamQuestionView `json:"questions"`
+}
+type ExamQuestionView struct {
+	QuestionID   uuid.UUID        `json:"question_id"`
+	QuestionText string           `json:"question_text"`
+	QuestionType string           `json:"question_type"`
+	Points       int              `json:"points"`
+	Sequence     int              `json:"sequence"`
+	Options      []ExamOptionView `json:"options"`
+}
+type ExamOptionView struct {
+	OptionID     uuid.UUID  `json:"option_id"`
+	OptionText   string     `json:"option_text"`
+	Side         *string    `json:"side"`
+	MatchingPair *uuid.UUID `json:"matching_pair"`
+	Sequence     int        `json:"sequence"`
+}
