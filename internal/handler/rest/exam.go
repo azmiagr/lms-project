@@ -39,5 +39,35 @@ func (r *Rest) CreateExam(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusCreated, "exam created successfully", result)
+}
 
+func (r *Rest) AddQuestionToExam(c *gin.Context) {
+	var teacherID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			teacherID = u.ElearningUserID
+		}
+	}
+
+	examIDStr := c.Param("examID")
+	examID, err := uuid.Parse(examIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid exam ID", err)
+		return
+	}
+
+	var param model.AddQuestionToQuizRequest
+	if err := c.ShouldBindJSON(&param); err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid request body", err)
+		return
+	}
+
+	result, err := r.service.Exam.AddQuestionToExam(teacherID, examID, &param)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusCreated, "question added to exam successfully", result)
 }
