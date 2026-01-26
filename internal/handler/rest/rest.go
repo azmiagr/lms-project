@@ -97,6 +97,7 @@ func (r *Rest) MountEndpoint() {
 	student.POST("/content/:contentID/quiz/start", r.StartQuiz)
 	student.POST("/quiz-attempts/:attemptID/answers", r.SubmitAnswer)
 	student.POST("/quiz-attempts/:attemptID/submit", r.SubmitQuiz)
+	student.POST("/exams/access", r.AccessExam)
 
 	course := baseURL.Group("/courses")
 	course.GET("/browse", r.middleware.OptionalAuthenticateELearningUser, r.BrowseCourses)
