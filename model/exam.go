@@ -175,3 +175,37 @@ type ExamQuestionResult struct {
 	IsCorrect    bool      `json:"is_correct"`
 	PointsEarned float64   `json:"points_earned"`
 }
+
+type ViewExamResultResponse struct {
+	AttemptID       uuid.UUID                  `json:"attempt_id"`
+	ExamID          uuid.UUID                  `json:"exam_id"`
+	ExamTitle       string                     `json:"exam_title"`
+	Score           float64                    `json:"score"`
+	TotalPoints     int                        `json:"total_points"`
+	EarnedPoints    float64                    `json:"earned_points"`
+	PassingScore    float64                    `json:"passing_score"`
+	Status          string                     `json:"status"`
+	StartedAt       time.Time                  `json:"started_at"`
+	SubmittedAt     time.Time                  `json:"submitted_at"`
+	Duration        int                        `json:"duration"`
+	QuestionDetails []ExamQuestionDetailResult `json:"question_details"`
+}
+
+type ExamQuestionDetailResult struct {
+	QuestionID    uuid.UUID              `json:"question_id"`
+	QuestionText  string                 `json:"question_text"`
+	QuestionType  string                 `json:"question_type"`
+	Points        int                    `json:"points"`
+	PointsEarned  float64                `json:"points_earned"`
+	IsCorrect     bool                   `json:"is_correct"`
+	YourAnswer    []uuid.UUID            `json:"your_answer"`
+	CorrectAnswer []uuid.UUID            `json:"correct_answer"`
+	Options       []ExamResultOptionView `json:"options"`
+}
+type ExamResultOptionView struct {
+	OptionID     uuid.UUID  `json:"option_id"`
+	OptionText   string     `json:"option_text"`
+	IsCorrect    bool       `json:"is_correct"`
+	Side         *string    `json:"side"`
+	MatchingPair *uuid.UUID `json:"matching_pair"`
+}
