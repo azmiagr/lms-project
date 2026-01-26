@@ -19,25 +19,32 @@ type IExamService interface {
 	UpdateExam(teacherID, examID uuid.UUID, param *model.UpdateExamRequest) (*model.ExamResponse, error)
 	DeleteExam(teacherID, examID uuid.UUID) error
 	ViewExamResults(teacherID, examID uuid.UUID) (*model.ViewExamResultsResponse, error)
+	AccessExam(studentID uuid.UUID, examCode string) (*model.AccessExamResponse, error)
 }
 
 type ExamService struct {
-	db                *gorm.DB
-	examRepo          repository.IExamRepository
-	courseRepo        repository.ICourseRepository
-	questionRepo      repository.IQuestionRepository
-	optionRepo        repository.IOptionRepository
-	elearningUserRepo repository.IELearningUserRepository
+	db                  *gorm.DB
+	examRepo            repository.IExamRepository
+	courseRepo          repository.ICourseRepository
+	questionRepo        repository.IQuestionRepository
+	optionRepo          repository.IOptionRepository
+	elearningUserRepo   repository.IELearningUserRepository
+	topicRepo           repository.ITopicRepository
+	contentProgressRepo repository.IContentProgressRepository
+	contentRepo         repository.IContentRepository
 }
 
-func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, elearningUserRepo repository.IELearningUserRepository) IExamService {
+func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, elearningUserRepo repository.IELearningUserRepository, topicRepo repository.ITopicRepository, contentProgressRepo repository.IContentProgressRepository, contentRepo repository.IContentRepository) IExamService {
 	return &ExamService{
-		db:                mariadb.Connection,
-		examRepo:          examRepo,
-		courseRepo:        courseRepo,
-		questionRepo:      questionRepo,
-		optionRepo:        optionRepo,
-		elearningUserRepo: elearningUserRepo,
+		db:                  mariadb.Connection,
+		examRepo:            examRepo,
+		courseRepo:          courseRepo,
+		questionRepo:        questionRepo,
+		optionRepo:          optionRepo,
+		elearningUserRepo:   elearningUserRepo,
+		topicRepo:           topicRepo,
+		contentProgressRepo: contentProgressRepo,
+		contentRepo:         contentRepo,
 	}
 }
 
@@ -400,6 +407,123 @@ func (s *ExamService) ViewExamResults(teacherID, examID uuid.UUID) (*model.ViewE
 		PassingScore: exam.PassingScore,
 		Statistics:   stats,
 		Attempts:     attemptResponses,
+	}, nil
+
+}
+
+func (s *ExamService) AccessExam(studentID uuid.UUID, examCode string) (*model.AccessExamResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamCode: examCode,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("exam not found")
+		}
+		return nil, apperrors.InternalServer("failed to get exam")
+	}
+
+	isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, exam.CourseID, studentID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check if user is enrolled")
+	}
+
+	if !isEnrolled {
+		return nil, apperrors.Forbidden("user is not enrolled in this course")
+	}
+
+	course, err := s.courseRepo.GetCourse(tx, model.GetCourse{
+		CourseID: exam.CourseID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get course")
+	}
+
+	now := time.Now()
+	if exam.StartTime != nil && now.Before(*exam.StartTime) {
+		return nil, apperrors.BadRequest("exam has not started yet")
+	}
+	if exam.EndTime != nil && now.After(*exam.EndTime) {
+		return nil, apperrors.BadRequest("exam has ended")
+	}
+
+	attemptsUsed, err := s.examRepo.CountUserExamAttempts(tx, exam.ExamID, studentID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to count attempts")
+	}
+
+	attemptsLeft := exam.MaxAttempts - attemptsUsed
+	if attemptsLeft < 0 {
+		attemptsLeft = 0
+	}
+
+	if attemptsUsed >= exam.MaxAttempts {
+		return nil, apperrors.BadRequest("maximum attempts reached")
+	}
+
+	topics, err := s.topicRepo.GetTopicByCourseID(tx, exam.CourseID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get topics")
+	}
+
+	allTopicsComplete := true
+	for _, topic := range topics {
+		contents, _ := s.contentRepo.GetContentByTopicID(tx, topic.TopicID)
+		if len(contents) == 0 {
+			continue
+		}
+
+		var contentIDs []uuid.UUID
+		for _, content := range contents {
+			contentIDs = append(contentIDs, content.ContentID)
+		}
+
+		completedIDs, _ := s.contentProgressRepo.GetCompletedContentIDs(tx, studentID, contentIDs)
+
+		if len(completedIDs) < len(contentIDs) {
+			allTopicsComplete = false
+			break
+		}
+	}
+
+	if !allTopicsComplete {
+		return nil, apperrors.BadRequest("not all topics are completed")
+	}
+
+	questions, err := s.questionRepo.GetQuestionByExamID(tx, exam.ExamID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get questions")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	canStart := attemptsLeft > 0 && allTopicsComplete
+	message := "You can start the exam"
+	if !canStart {
+		message = "You cannot start the exam at this time"
+	}
+
+	return &model.AccessExamResponse{
+		ExamID:         exam.ExamID,
+		CourseID:       exam.CourseID,
+		CourseName:     course.Name,
+		Title:          exam.Title,
+		Description:    &exam.Description,
+		Duration:       exam.Duration,
+		PassingScore:   exam.PassingScore,
+		TotalQuestions: len(questions),
+		StartTime:      exam.StartTime,
+		EndTime:        exam.EndTime,
+		MaxAttempts:    exam.MaxAttempts,
+		AttemptsUsed:   attemptsUsed,
+		AttemptsLeft:   attemptsLeft,
+		CanStart:       canStart,
+		Message:        message,
 	}, nil
 
 }
