@@ -24,6 +24,7 @@ type IExamService interface {
 	StartExamAttempt(studentID, examID uuid.UUID) (*model.StartExamResponse, error)
 	SubmitExamAnswer(studentID, attemptID uuid.UUID, param *model.SubmitExamAnswerRequest) (*model.SubmitExamAnswerResponse, error)
 	ResumeExam(studentID, examID uuid.UUID) (*model.ResumeExamResponse, error)
+	SubmitExamFinal(studentID, attemptID uuid.UUID) (*model.SubmitExamFinalResponse, error)
 }
 
 type ExamService struct {
@@ -820,6 +821,216 @@ func (s *ExamService) ResumeExam(studentID uuid.UUID, examID uuid.UUID) (*model.
 		TimeRemaining: timeRemaining,
 		Questions:     questionViews,
 	}, nil
+}
+
+func (s *ExamService) SubmitExamFinal(studentID, attemptID uuid.UUID) (*model.SubmitExamFinalResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	attempt, err := s.examRepo.GetExamAttempt(tx, attemptID)
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("attempt not found")
+		}
+		return nil, apperrors.InternalServer("failed to get attempt")
+	}
+
+	if attempt.ElearningUserID != studentID {
+		return nil, apperrors.Forbidden("user is not authorized to submit this attempt")
+	}
+
+	if attempt.SubmittedAt != nil {
+		return nil, apperrors.BadRequest("attempt already submitted")
+	}
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamID: attempt.ExamID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("exam not found")
+		}
+		return nil, apperrors.InternalServer("failed to get exam")
+	}
+
+	questions, err := s.questionRepo.GetQuestionByExamID(tx, attempt.ExamID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get questions")
+	}
+
+	answers, err := s.examAnswerRepo.GetAnswersByAttemptID(tx, attemptID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get answers")
+	}
+
+	answerMap := make(map[uuid.UUID]*entity.ExamAnswer)
+	for _, answer := range answers {
+		answerMap[answer.QuestionID] = answer
+	}
+
+	var totalPoints int
+	var earnedPoints float64
+	questionResults := make([]model.ExamQuestionResult, 0)
+
+	for _, question := range questions {
+		totalPoints += question.Points
+
+		answer, hasAnswer := answerMap[question.QuestionID]
+		if !hasAnswer {
+			questionResults = append(questionResults, model.ExamQuestionResult{
+				QuestionID:   question.QuestionID,
+				QuestionText: question.QuestionText,
+				QuestionType: question.QuestionType,
+				Points:       question.Points,
+				IsCorrect:    false,
+				PointsEarned: 0,
+			})
+			continue
+		}
+
+		isCorrect, points := s.gradeQuestion(question, answer)
+		earnedPoints += points
+
+		answer.IsCorrect = isCorrect
+		s.examAnswerRepo.UpdateExamAnswer(tx, answer)
+
+		questionResults = append(questionResults, model.ExamQuestionResult{
+			QuestionID:   question.QuestionID,
+			QuestionText: question.QuestionText,
+			QuestionType: question.QuestionType,
+			Points:       question.Points,
+			IsCorrect:    isCorrect,
+			PointsEarned: points,
+		})
+	}
+
+	var finalScore float64
+	if totalPoints > 0 {
+		finalScore = (earnedPoints / float64(totalPoints)) * 100
+	}
+
+	status := "failed"
+	if finalScore >= exam.PassingScore {
+		status = "passed"
+	}
+
+	now := time.Now()
+	attempt.Score = &finalScore
+	attempt.SubmittedAt = &now
+
+	err = s.examRepo.UpdateExamAttempt(tx, attempt)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to update attempt")
+	}
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.SubmitExamFinalResponse{
+		AttemptID:       attemptID,
+		ExamID:          attempt.ExamID,
+		Score:           finalScore,
+		TotalPoints:     totalPoints,
+		PassingScore:    exam.PassingScore,
+		Status:          status,
+		SubmittedAt:     now,
+		QuestionResults: questionResults,
+	}, nil
+}
+
+func (s *ExamService) gradeQuestion(question *entity.Question, answer *entity.ExamAnswer) (bool, float64) {
+	if answer.SelectedOptions == nil {
+		return false, 0
+	}
+
+	var selectedOptions []uuid.UUID
+	json.Unmarshal([]byte(*answer.SelectedOptions), &selectedOptions)
+
+	if len(selectedOptions) == 0 {
+		return false, 0
+	}
+
+	switch question.QuestionType {
+	case "single":
+		return s.gradeSingleChoice(question, selectedOptions)
+	case "multiple":
+		return s.gradeMultipleChoice(question, selectedOptions)
+	case "matching":
+		return s.gradeMatching(question, selectedOptions)
+	default:
+		return false, 0
+	}
+}
+func (s *ExamService) gradeSingleChoice(question *entity.Question, selectedOptions []uuid.UUID) (bool, float64) {
+	if len(selectedOptions) != 1 {
+		return false, 0
+	}
+
+	selectedID := selectedOptions[0]
+	for _, option := range question.Options {
+		if option.OptionID == selectedID && *option.IsCorrect {
+			return true, float64(question.Points)
+		}
+	}
+	return false, 0
+}
+func (s *ExamService) gradeMultipleChoice(question *entity.Question, selectedOptions []uuid.UUID) (bool, float64) {
+	correctOptions := make(map[uuid.UUID]bool)
+	for _, option := range question.Options {
+		if *option.IsCorrect {
+			correctOptions[option.OptionID] = true
+		}
+	}
+
+	if len(selectedOptions) != len(correctOptions) {
+		return false, 0
+	}
+
+	for _, selectedID := range selectedOptions {
+		if !correctOptions[selectedID] {
+			return false, 0
+		}
+	}
+
+	return true, float64(question.Points)
+}
+func (s *ExamService) gradeMatching(question *entity.Question, selectedOptions []uuid.UUID) (bool, float64) {
+	if len(selectedOptions)%2 != 0 {
+		return false, 0
+	}
+
+	correctPairs := make(map[uuid.UUID]uuid.UUID)
+	for _, option := range question.Options {
+		if option.Side != nil && *option.Side == "left" && option.MatchingPair != nil {
+			for _, rightOpt := range question.Options {
+				if rightOpt.Side != nil && *rightOpt.Side == "right" &&
+					rightOpt.MatchingPair != nil && *rightOpt.MatchingPair == *option.MatchingPair {
+					correctPairs[option.OptionID] = rightOpt.OptionID
+					break
+				}
+			}
+		}
+	}
+
+	correctCount := 0
+	totalPairs := len(selectedOptions) / 2
+
+	for i := 0; i < len(selectedOptions); i += 2 {
+		leftID := selectedOptions[i]
+		rightID := selectedOptions[i+1]
+
+		if correctRight, exists := correctPairs[leftID]; exists && correctRight == rightID {
+			correctCount++
+		}
+	}
+
+	if correctCount == totalPairs {
+		return true, float64(question.Points)
+	}
+
+	partialPoints := (float64(correctCount) / float64(totalPairs)) * float64(question.Points)
+	return false, partialPoints
 }
 
 func calculateExamStatistics(attempts []*entity.ExamAttempt, passingScore float64) model.ExamStatistics {
