@@ -23,6 +23,7 @@ type IExamService interface {
 	AccessExam(studentID uuid.UUID, examCode string) (*model.AccessExamResponse, error)
 	StartExamAttempt(studentID, examID uuid.UUID) (*model.StartExamResponse, error)
 	SubmitExamAnswer(studentID, attemptID uuid.UUID, param *model.SubmitExamAnswerRequest) (*model.SubmitExamAnswerResponse, error)
+	ResumeExam(studentID, examID uuid.UUID) (*model.ResumeExamResponse, error)
 }
 
 type ExamService struct {
@@ -724,6 +725,101 @@ func (s *ExamService) SubmitExamAnswer(studentID, attemptID uuid.UUID, param *mo
 		Message:    "answer updated successfully",
 	}, nil
 
+}
+
+func (s *ExamService) ResumeExam(studentID uuid.UUID, examID uuid.UUID) (*model.ResumeExamResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamID: examID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("exam not found")
+		}
+		return nil, apperrors.InternalServer("failed to get exam")
+	}
+
+	attempt, err := s.examRepo.GetActiveExamAttempt(tx, examID, studentID)
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("attempt not found")
+		}
+		return nil, apperrors.InternalServer("failed to get attempt")
+	}
+
+	questions, err := s.questionRepo.GetQuestionByExamID(tx, examID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get questions")
+	}
+
+	answers, err := s.examAnswerRepo.GetAnswersByAttemptID(tx, attempt.AttemptID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get answers")
+	}
+
+	answerMap := make(map[uuid.UUID]*entity.ExamAnswer)
+	for _, answer := range answers {
+		answerMap[answer.QuestionID] = answer
+	}
+
+	questionViews := make([]model.ExamQuestionWithAnswer, 0)
+	for i, q := range questions {
+		optionViews := make([]model.ExamOptionView, 0)
+		for _, opt := range q.Options {
+			optionViews = append(optionViews, model.ExamOptionView{
+				OptionID:     opt.OptionID,
+				OptionText:   opt.OptionText,
+				Side:         opt.Side,
+				MatchingPair: opt.MatchingPair,
+				Sequence:     opt.Sequence,
+			})
+		}
+
+		var savedAnswer []uuid.UUID
+		isAnswered := false
+		if answer, exists := answerMap[q.QuestionID]; exists {
+			if answer.SelectedOptions != nil {
+				json.Unmarshal([]byte(*answer.SelectedOptions), &savedAnswer)
+				isAnswered = len(savedAnswer) > 0
+			}
+		}
+
+		questionViews = append(questionViews, model.ExamQuestionWithAnswer{
+			QuestionID:   q.QuestionID,
+			QuestionText: q.QuestionText,
+			QuestionType: q.QuestionType,
+			Points:       q.Points,
+			Sequence:     i + 1,
+			Options:      optionViews,
+			SavedAnswer:  savedAnswer,
+			IsAnswered:   isAnswered,
+		})
+	}
+
+	endsAt := attempt.StartedAt.Add(time.Duration(exam.Duration) * time.Minute)
+	now := time.Now()
+	timeRemaining := int(endsAt.Sub(now).Seconds())
+	if timeRemaining < 0 {
+		timeRemaining = 0
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.ResumeExamResponse{
+		AttemptID:     attempt.AttemptID,
+		ExamID:        examID,
+		Title:         exam.Title,
+		Duration:      exam.Duration,
+		StartedAt:     attempt.StartedAt,
+		EndsAt:        endsAt,
+		TimeRemaining: timeRemaining,
+		Questions:     questionViews,
+	}, nil
 }
 
 func calculateExamStatistics(attempts []*entity.ExamAttempt, passingScore float64) model.ExamStatistics {
