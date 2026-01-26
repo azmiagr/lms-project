@@ -21,6 +21,7 @@ type IExamRepository interface {
 	GetExamAttempts(tx *gorm.DB, examID uuid.UUID) ([]*entity.ExamAttempt, error)
 	GetActiveExamAttempt(tx *gorm.DB, examID, userID uuid.UUID) (*entity.ExamAttempt, error)
 	GetExamAttempt(tx *gorm.DB, attemptID uuid.UUID) (*entity.ExamAttempt, error)
+	UpdateExamAttempt(tx *gorm.DB, attempt *entity.ExamAttempt) error
 }
 
 type ExamRepository struct {
@@ -137,4 +138,13 @@ func (r *ExamRepository) GetExamAttempt(tx *gorm.DB, attemptID uuid.UUID) (*enti
 	}
 
 	return &attempt, nil
+}
+
+func (r *ExamRepository) UpdateExamAttempt(tx *gorm.DB, attempt *entity.ExamAttempt) error {
+	err := tx.Save(attempt).Error
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
