@@ -398,20 +398,21 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 	exam, err := s.examRepo.GetExamByCourseID(tx, courseID)
 	if err == nil {
 		status := "locked"
-		var userScore *int
-		attemptsLeft := 3
+		var userScore *float64
+
+		totalAttempts, _ := s.examRepo.CountUserExamAttempts(tx, exam.ExamID, userID)
+		attemptsLeft := max(exam.MaxAttempts-totalAttempts, 0)
+
 		attempt, err := s.examRepo.GetUserExamAttempt(tx, exam.ExamID, userID)
 		if err == nil {
 			score := attempt.Score
-			userScore = &score
+			userScore = score
 			status = "completed"
-			if float64(score) >= exam.PassingScore {
+			if *score >= exam.PassingScore {
 				status = "passed"
 			} else {
 				status = "failed"
 			}
-			// TODO: Count total attempts
-			attemptsLeft = 2
 		} else {
 			allCompleted := true
 			for _, topic := range topicsWithContent {
