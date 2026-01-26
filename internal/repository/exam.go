@@ -16,6 +16,8 @@ type IExamRepository interface {
 	UpdateExam(tx *gorm.DB, exam *entity.Exam) error
 	DeleteExam(tx *gorm.DB, examID uuid.UUID) error
 	CountActiveAttempts(tx *gorm.DB, examID uuid.UUID) (int64, error)
+	CountUserExamAttempts(tx *gorm.DB, examID, userID uuid.UUID) (int, error)
+	GetExamAttempts(tx *gorm.DB, examID uuid.UUID) ([]*entity.ExamAttempt, error)
 }
 
 type ExamRepository struct {
@@ -88,4 +90,22 @@ func (r *ExamRepository) CountActiveAttempts(tx *gorm.DB, examID uuid.UUID) (int
 		Where("exam_id = ? AND finished_at IS NULL", examID).
 		Count(&count).Error
 	return count, err
+}
+
+func (r *ExamRepository) CountUserExamAttempts(tx *gorm.DB, examID, userID uuid.UUID) (int, error) {
+	var count int64
+	err := tx.Model(&entity.ExamAttempt{}).
+		Where("exam_id = ? AND elearning_user_id = ?", examID, userID).
+		Count(&count).Error
+	return int(count), err
+}
+
+func (r *ExamRepository) GetExamAttempts(tx *gorm.DB, examID uuid.UUID) ([]*entity.ExamAttempt, error) {
+	var attempts []*entity.ExamAttempt
+	err := tx.Where("exam_id = ?", examID).Order("started_at DESC").Find(&attempts).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return attempts, nil
 }

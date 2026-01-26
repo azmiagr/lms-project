@@ -45,3 +45,33 @@ type UpdateExamRequest struct {
 	EndTime      *time.Time `json:"end_time"`
 	MaxAttempts  *int       `json:"max_attempts" binding:"omitempty,min=1"`
 }
+
+type ViewExamResultsResponse struct {
+	ExamID       uuid.UUID            `json:"exam_id"`
+	ExamTitle    string               `json:"exam_title"`
+	PassingScore float64              `json:"passing_score"`
+	Statistics   ExamStatistics       `json:"statistics"`
+	Attempts     []StudentExamAttempt `json:"attempts"`
+}
+type ExamStatistics struct {
+	TotalAttempts  int     `json:"total_attempts"`
+	TotalStudents  int     `json:"total_students"`
+	AverageScore   float64 `json:"average_score"`
+	HighestScore   float64 `json:"highest_score"`
+	LowestScore    float64 `json:"lowest_score"`
+	PassRate       float64 `json:"pass_rate"`
+	PassedStudents int     `json:"passed_students"`
+	FailedStudents int     `json:"failed_students"`
+}
+type StudentExamAttempt struct {
+	StudentID    uuid.UUID  `json:"student_id"`
+	StudentName  string     `json:"student_name"`
+	StudentEmail string     `json:"student_email"`
+	TeamName     *string    `json:"team_name"`
+	AttemptID    uuid.UUID  `json:"attempt_id"`
+	Score        *float64   `json:"score"`
+	Status       string     `json:"status"`
+	AttemptCount int        `json:"attempt_count"`
+	StartedAt    time.Time  `json:"started_at"`
+	FinishedAt   *time.Time `json:"finished_at"`
+}
