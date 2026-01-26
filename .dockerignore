@@ -1,0 +1,9 @@
+.git
+.vscode
+*.md
+*.png
+*.jpg
+bin/
+tmp/
+.air.toml
+build-errors.log
