@@ -75,3 +75,25 @@ type StudentExamAttempt struct {
 	StartedAt    time.Time  `json:"started_at"`
 	FinishedAt   *time.Time `json:"finished_at"`
 }
+
+type AccessExamRequest struct {
+	ExamCode string `json:"exam_code" binding:"required,len=6"`
+}
+
+type AccessExamResponse struct {
+	ExamID         uuid.UUID  `json:"exam_id"`
+	CourseID       uuid.UUID  `json:"course_id"`
+	CourseName     string     `json:"course_name"`
+	Title          string     `json:"title"`
+	Description    *string    `json:"description"`
+	Duration       int        `json:"duration"`
+	PassingScore   float64    `json:"passing_score"`
+	TotalQuestions int        `json:"total_questions"`
+	StartTime      *time.Time `json:"start_time"`
+	EndTime        *time.Time `json:"end_time"`
+	MaxAttempts    int        `json:"max_attempts"`
+	AttemptsUsed   int        `json:"attempts_used"`
+	AttemptsLeft   int        `json:"attempts_left"`
+	CanStart       bool       `json:"can_start"`
+	Message        string     `json:"message"`
+}
