@@ -94,7 +94,7 @@ func (s *TeamService) UpdateTeam(userID uuid.UUID, param *model.UpdateTeamReques
 	}
 
 	user.Team.Name = param.TeamName
-	err = s.teamRepo.UpdateTeam(tx, &user.Team)
+	err = s.teamRepo.UpdateTeam(tx, user.Team)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to update team")
 	}
