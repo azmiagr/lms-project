@@ -13,6 +13,7 @@ type IExamRepository interface {
 	GetExam(tx *gorm.DB, param model.ExamParam) (*entity.Exam, error)
 	GetExamByCourseID(tx *gorm.DB, courseID uuid.UUID) (*entity.Exam, error)
 	GetUserExamAttempt(tx *gorm.DB, examID, userID uuid.UUID) (*entity.ExamAttempt, error)
+	UpdateExam(tx *gorm.DB, exam *entity.Exam) error
 }
 
 type ExamRepository struct {
@@ -25,6 +26,15 @@ func NewExamRepository(db *gorm.DB) IExamRepository {
 
 func (r *ExamRepository) CreateExam(tx *gorm.DB, exam *entity.Exam) error {
 	err := tx.Create(exam).Error
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *ExamRepository) UpdateExam(tx *gorm.DB, exam *entity.Exam) error {
+	err := tx.Save(exam).Error
 	if err != nil {
 		return err
 	}
