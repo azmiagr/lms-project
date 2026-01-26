@@ -232,3 +232,28 @@ func (r *Rest) SubmitExamAnswer(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "exam answer submitted successfully", result)
 }
+
+func (r *Rest) ResumeExam(c *gin.Context) {
+	var studentID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			studentID = u.ElearningUserID
+		}
+	}
+
+	examIDStr := c.Param("examID")
+	examID, err := uuid.Parse(examIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid exam ID", err)
+		return
+	}
+
+	result, err := r.service.Exam.ResumeExam(studentID, examID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "exam resumed successfully", result)
+}
