@@ -81,6 +81,7 @@ func (r *Rest) MountEndpoint() {
 	teacher.DELETE("/content/:contentID", r.DeleteContent)
 	teacher.DELETE("/topics/:topicID", r.DeleteTopic)
 	teacher.DELETE("/courses/:courseID", r.DeleteCourse)
+	teacher.DELETE("/exams/:examID", r.DeleteExam)
 
 	student := baseURL.Group("/student")
 	student.Use(r.middleware.AuthenticateELearningUser)
