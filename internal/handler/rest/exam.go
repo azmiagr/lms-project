@@ -282,3 +282,28 @@ func (r *Rest) SubmitExamFinal(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "exam submitted successfully", result)
 }
+
+func (r *Rest) ViewExamResult(c *gin.Context) {
+	var studentID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			studentID = u.ElearningUserID
+		}
+	}
+
+	attemptIDStr := c.Param("attemptID")
+	attemptID, err := uuid.Parse(attemptIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid attempt ID", err)
+		return
+	}
+
+	result, err := r.service.Exam.ViewExamResult(studentID, attemptID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "exam result retrieved successfully", result)
+}
