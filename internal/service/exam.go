@@ -20,6 +20,7 @@ type IExamService interface {
 	DeleteExam(teacherID, examID uuid.UUID) error
 	ViewExamResults(teacherID, examID uuid.UUID) (*model.ViewExamResultsResponse, error)
 	AccessExam(studentID uuid.UUID, examCode string) (*model.AccessExamResponse, error)
+	StartExamAttempt(studentID, examID uuid.UUID) (*model.StartExamResponse, error)
 }
 
 type ExamService struct {
@@ -524,6 +525,115 @@ func (s *ExamService) AccessExam(studentID uuid.UUID, examCode string) (*model.A
 		AttemptsLeft:   attemptsLeft,
 		CanStart:       canStart,
 		Message:        message,
+	}, nil
+
+}
+
+func (s *ExamService) StartExamAttempt(studentID, examID uuid.UUID) (*model.StartExamResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamID: examID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("exam not found")
+		}
+		return nil, apperrors.InternalServer("failed to get exam")
+	}
+
+	isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, exam.CourseID, studentID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check if user is enrolled")
+	}
+
+	if !isEnrolled {
+		return nil, apperrors.Forbidden("user is not enrolled in this course")
+	}
+
+	activeAttempt, err := s.examRepo.GetActiveExamAttempt(tx, examID, studentID)
+	if err == nil && activeAttempt != nil {
+		return nil, apperrors.BadRequest("you have an active attempt")
+	}
+
+	attemptsUsed, _ := s.examRepo.CountUserExamAttempts(tx, examID, studentID)
+	if attemptsUsed >= exam.MaxAttempts {
+		return nil, apperrors.BadRequest("maximum attempts reached")
+	}
+
+	now := time.Now()
+	if exam.StartTime != nil && now.Before(*exam.StartTime) {
+		return nil, apperrors.BadRequest("exam has not started yet")
+	}
+	if exam.EndTime != nil && now.After(*exam.EndTime) {
+		return nil, apperrors.BadRequest("exam has ended")
+	}
+
+	questions, err := s.questionRepo.GetQuestionByExamID(tx, examID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get questions")
+	}
+
+	if len(questions) == 0 {
+		return nil, apperrors.BadRequest("exam has no questions")
+	}
+
+	attemptID := uuid.New()
+	startedAt := time.Now()
+
+	attempt := &entity.ExamAttempt{
+		AttemptID:       attemptID,
+		ExamID:          examID,
+		ElearningUserID: studentID,
+		StartedAt:       startedAt,
+		Score:           nil,
+		SubmittedAt:     nil,
+	}
+
+	err = s.examRepo.CreateExamAttempt(tx, attempt)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to create attempt")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	questionViews := make([]model.ExamQuestionView, 0)
+	for i, q := range questions {
+		optionViews := make([]model.ExamOptionView, 0)
+		for _, opt := range q.Options {
+			optionViews = append(optionViews, model.ExamOptionView{
+				OptionID:     opt.OptionID,
+				OptionText:   opt.OptionText,
+				Side:         opt.Side,
+				MatchingPair: opt.MatchingPair,
+				Sequence:     opt.Sequence,
+			})
+		}
+
+		questionViews = append(questionViews, model.ExamQuestionView{
+			QuestionID:   q.QuestionID,
+			QuestionText: q.QuestionText,
+			QuestionType: q.QuestionType,
+			Points:       q.Points,
+			Sequence:     i + 1,
+			Options:      optionViews,
+		})
+	}
+
+	endsAt := startedAt.Add(time.Duration(exam.Duration) * time.Minute)
+
+	return &model.StartExamResponse{
+		AttemptID: attemptID,
+		ExamID:    examID,
+		Title:     exam.Title,
+		Duration:  exam.Duration,
+		StartedAt: startedAt,
+		EndsAt:    endsAt,
+		Questions: questionViews,
 	}, nil
 
 }
