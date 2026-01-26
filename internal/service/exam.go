@@ -16,6 +16,7 @@ import (
 type IExamService interface {
 	CreateExam(teacherID, courseID uuid.UUID, param *model.CreateExamRequest) (*model.ExamResponse, error)
 	AddQuestionToExam(teacherID, examID uuid.UUID, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error)
+	UpdateExam(teacherID, examID uuid.UUID, param *model.UpdateExamRequest) (*model.ExamResponse, error)
 }
 
 type ExamService struct {
@@ -178,6 +179,83 @@ func (s *ExamService) AddQuestionToExam(teacherID, examID uuid.UUID, param *mode
 	} else {
 		return s.createRegularQuestion(tx, question, param)
 	}
+}
+
+func (s *ExamService) UpdateExam(teacherID, examID uuid.UUID, param *model.UpdateExamRequest) (*model.ExamResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamID: examID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("exam not found")
+		}
+		return nil, apperrors.InternalServer("failed to get exam")
+	}
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, exam.CourseID, teacherID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check if user is teaching")
+	}
+
+	if !isTeaching {
+		return nil, apperrors.Forbidden("user is not teaching this course")
+	}
+
+	if param.Title != nil {
+		exam.Title = *param.Title
+	}
+	if param.Description != nil {
+		exam.Description = *param.Description
+	}
+	if param.Duration != nil {
+		exam.Duration = *param.Duration
+	}
+	if param.PassingScore != nil {
+		exam.PassingScore = *param.PassingScore
+	}
+	if param.StartTime != nil {
+		exam.StartTime = param.StartTime
+	}
+	if param.EndTime != nil {
+		exam.EndTime = param.EndTime
+	}
+	if param.MaxAttempts != nil {
+		exam.MaxAttempts = *param.MaxAttempts
+	}
+
+	if exam.StartTime != nil && exam.EndTime != nil {
+		if exam.EndTime.Before(*exam.StartTime) {
+			return nil, apperrors.BadRequest("end_time must be after start_time")
+		}
+	}
+
+	err = s.examRepo.UpdateExam(tx, exam)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to update exam")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.ExamResponse{
+		ExamID:       exam.ExamID,
+		CourseID:     exam.CourseID,
+		Title:        exam.Title,
+		Description:  &exam.Description,
+		ExamCode:     exam.ExamCode,
+		Duration:     exam.Duration,
+		PassingScore: exam.PassingScore,
+		StartTime:    exam.StartTime,
+		EndTime:      exam.EndTime,
+		MaxAttempts:  exam.MaxAttempts,
+		CreatedAt:    exam.CreatedAt,
+		UpdatedAt:    exam.UpdatedAt,
+	}, nil
 }
 
 func (s *ExamService) createRegularQuestion(tx *gorm.DB, question *entity.Question, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
