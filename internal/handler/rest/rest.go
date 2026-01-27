@@ -34,6 +34,9 @@ func (r *Rest) MountEndpoint() {
 	city.GET("/all", r.GetAllCity)
 	city.GET("/:province_id", r.GetCityByProvinceID)
 
+	teams := baseURL.Group("/teams")
+	teams.GET("", r.GetAllTeams)
+
 	auth := baseURL.Group("/auth")
 	auth.POST("/register-user/otp", r.RegisterSendOTP)
 	auth.POST("/register-user/verify-otp", r.RegisterVerifyOTP)

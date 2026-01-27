@@ -11,6 +11,7 @@ type ITeamRepository interface {
 	CreateTeam(tx *gorm.DB, team *entity.Team) error
 	GetTeam(tx *gorm.DB, param model.GetTeam) (*entity.Team, error)
 	UpdateTeam(tx *gorm.DB, team *entity.Team) error
+	GetAllTeams(tx *gorm.DB) ([]model.TeamListItem, error)
 }
 
 type TeamRepository struct {
@@ -44,4 +45,19 @@ func (r *TeamRepository) UpdateTeam(tx *gorm.DB, team *entity.Team) error {
 		return err
 	}
 	return nil
+}
+
+func (r *TeamRepository) GetAllTeams(tx *gorm.DB) ([]model.TeamListItem, error) {
+	var teams []model.TeamListItem
+	err := tx.Table("teams").
+		Select("teams.name as team_name, COALESCE(schools.name, '') as school_name").
+		Joins("JOIN e_learning_users ON e_learning_users.elearning_user_id = teams.elearning_user_id").
+		Joins("LEFT JOIN schools ON schools.school_id = e_learning_users.school_id").
+		Scan(&teams).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return teams, nil
 }
