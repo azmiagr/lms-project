@@ -35,3 +35,12 @@ type UpdateTeamResponse struct {
 	TeamLeader  LeaderResponse    `json:"leader"`
 	TeamMembers []MembersResponse `json:"members"`
 }
+
+type GetAllTeamsResponse struct {
+	Teams []TeamListItem `json:"teams"`
+}
+
+type TeamListItem struct {
+	TeamName   string `json:"team_name"`
+	SchoolName string `json:"school_name"`
+}

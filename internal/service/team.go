@@ -14,6 +14,7 @@ import (
 
 type ITeamService interface {
 	UpdateTeam(userID uuid.UUID, param *model.UpdateTeamRequest) (*model.UpdateTeamResponse, error)
+	GetAllTeams() (*model.GetAllTeamsResponse, error)
 }
 
 type TeamService struct {
@@ -182,5 +183,24 @@ func (s *TeamService) UpdateTeam(userID uuid.UUID, param *model.UpdateTeamReques
 			NIS:  updatedUser.NIS,
 		},
 		TeamMembers: teamMembers,
+	}, nil
+}
+
+func (s *TeamService) GetAllTeams() (*model.GetAllTeamsResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	teams, err := s.teamRepo.GetAllTeams(tx)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to fetch teams")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.GetAllTeamsResponse{
+		Teams: teams,
 	}, nil
 }

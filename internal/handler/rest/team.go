@@ -35,3 +35,13 @@ func (r *Rest) UpdateTeam(c *gin.Context) {
 	response.Success(c, http.StatusOK, "team updated successfully", result)
 
 }
+
+func (r *Rest) GetAllTeams(c *gin.Context) {
+	result, err := r.service.Team.GetAllTeams()
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "teams retrieved successfully", result)
+}
