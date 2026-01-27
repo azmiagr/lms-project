@@ -312,8 +312,11 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to get user role")
 	}
+	var enrollmentCode *string
+	enrollmentCode = &course.EnrollmentCode
 
 	if role.RoleName == "student" {
+		enrollmentCode = nil
 		isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, courseID, userID)
 		if err != nil {
 			return nil, apperrors.InternalServer("failed to check enrollment status")
@@ -480,6 +483,7 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 		TotalParticipants: total,
 		LastAccessed:      nil,
 		MyNotes:           myNotes,
+		EnrollmentCode:    enrollmentCode,
 	}, nil
 
 }
