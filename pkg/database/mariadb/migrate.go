@@ -33,6 +33,7 @@ func Migrate(db *gorm.DB) error {
 		&entity.ExamAnswer{},
 		&entity.ContentProgress{},
 		&entity.ExpHistory{},
+		&entity.Note{},
 	)
 
 	if err != nil {
