@@ -3,6 +3,7 @@ package repository
 import (
 	"stuudi/entity"
 	"stuudi/model"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -23,6 +24,8 @@ type IExamRepository interface {
 	GetExamAttempt(tx *gorm.DB, attemptID uuid.UUID) (*entity.ExamAttempt, error)
 	UpdateExamAttempt(tx *gorm.DB, attempt *entity.ExamAttempt) error
 	GetUserExamAttempts(tx *gorm.DB, userID uuid.UUID) ([]*entity.ExamAttempt, error)
+	DisqualifyExamAttempt(tx *gorm.DB, attemptID uuid.UUID, reason string) error
+	RecordTabSwitch(tx *gorm.DB, attemptID, userID uuid.UUID) (*entity.ExamAttempt, error)
 }
 
 type ExamRepository struct {
@@ -156,4 +159,50 @@ func (r *ExamRepository) GetUserExamAttempts(tx *gorm.DB, userID uuid.UUID) ([]*
 		Order("started_at DESC").
 		Find(&attempts).Error
 	return attempts, err
+}
+
+func (r *ExamRepository) RecordTabSwitch(tx *gorm.DB, attemptID, userID uuid.UUID) (*entity.ExamAttempt, error) {
+	var attempt *entity.ExamAttempt
+	err := tx.Where("attempt_id = ? AND elearning_user_id = ?", attemptID, userID).
+		First(&attempt).Error
+	if err != nil {
+		return nil, err
+	}
+
+	attempt.TabSwitches++
+
+	if attempt.LiveRemaining > 0 {
+		attempt.LiveRemaining--
+	}
+
+	if attempt.LiveRemaining <= 0 && !attempt.IsDisqualified {
+		now := time.Now()
+		reason := "Exceeded maximum tab switches"
+		attempt.IsDisqualified = true
+		attempt.DisqualifiedAt = &now
+		attempt.DisqualificationReason = reason
+	}
+
+	err = tx.Save(attempt).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return attempt, nil
+}
+
+func (r *ExamRepository) DisqualifyExamAttempt(tx *gorm.DB, attemptID uuid.UUID, reason string) error {
+	now := time.Now()
+	zero := 0.0
+
+	return tx.Model(&entity.ExamAttempt{}).
+		Where("attempt_id = ?", attemptID).
+		Updates(map[string]interface{}{
+			"is_disqualified":         true,
+			"disqualified_at":         now,
+			"disqualification_reason": reason,
+			"status":                  "submitted",
+			"submitted_at":            now,
+			"score":                   &zero,
+		}).Error
 }

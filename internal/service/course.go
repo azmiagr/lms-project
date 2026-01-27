@@ -299,13 +299,29 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 		return nil, apperrors.InternalServer("failed to get course details")
 	}
 
-	isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, courseID, userID)
+	user, err := s.elearningUserRepo.GetELearningUser(tx, model.UserParam{
+		ElearningUserID: userID,
+	})
 	if err != nil {
-		return nil, apperrors.InternalServer("failed to check enrollment status")
+		return nil, apperrors.InternalServer("failed to get user details")
 	}
 
-	if !isEnrolled {
-		return nil, apperrors.Forbidden("you are not enrolled in this course")
+	role, err := s.elearningUserRepo.GetELearningRole(tx, model.UserParam{
+		RoleID: user.RoleID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get user role")
+	}
+
+	if role.RoleName == "student" {
+		isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, courseID, userID)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to check enrollment status")
+		}
+
+		if !isEnrolled {
+			return nil, apperrors.Forbidden("you are not enrolled in this course")
+		}
 	}
 
 	topics, err := s.topicRepo.GetTopicByCourseID(tx, courseID)

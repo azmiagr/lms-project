@@ -106,6 +106,7 @@ type StartExamResponse struct {
 	StartedAt time.Time          `json:"started_at"`
 	EndsAt    time.Time          `json:"ends_at"`
 	Questions []ExamQuestionView `json:"questions"`
+	LivesInfo LivesInfo          `json:"lives_info"`
 }
 type ExamQuestionView struct {
 	QuestionID   uuid.UUID        `json:"question_id"`
@@ -144,6 +145,7 @@ type ResumeExamResponse struct {
 	EndsAt        time.Time                `json:"ends_at"`
 	TimeRemaining int                      `json:"time_remaining"`
 	Questions     []ExamQuestionWithAnswer `json:"questions"`
+	LivesInfo     LivesInfo                `json:"lives_info"`
 }
 type ExamQuestionWithAnswer struct {
 	QuestionID   uuid.UUID        `json:"question_id"`
@@ -225,4 +227,22 @@ type ExamAttemptSummary struct {
 	Status       string     `json:"status"`
 	StartedAt    time.Time  `json:"started_at"`
 	SubmittedAt  *time.Time `json:"submitted_at"`
+}
+
+type RecordTabSwitchRequest struct {
+	Timestamp time.Time `json:"timestamp" binding:"required"`
+}
+
+type RecordTabSwitchResponse struct {
+	LivesRemaining         int     `json:"lives_remaining"`
+	TabSwitches            int     `json:"tab_switches"`
+	IsDisqualified         bool    `json:"is_disqualified"`
+	WarningMessage         string  `json:"warning_message"`
+	DisqualificationReason *string `json:"disqualification_reason,omitempty"`
+}
+
+type LivesInfo struct {
+	LivesRemaining int  `json:"lives_remaining"`
+	TabSwitches    int  `json:"tab_switches"`
+	IsDisqualified bool `json:"is_disqualified"`
 }

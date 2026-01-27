@@ -108,6 +108,7 @@ func (r *Rest) MountEndpoint() {
 	student.POST("/exams/:examID/start", r.StartExamAttempt)
 	student.POST("/exams-attempt/:attemptID/answers", r.SubmitExamAnswer)
 	student.POST("/exams-attempt/:attemptID/submit", r.SubmitExamFinal)
+	student.POST("/exams-attempt/:attemptID/tab-switch", r.RecordTabSwitch)
 	student.GET("/topics/:topicID/notes", r.GetTopicNotes)
 	student.POST("/topics/:topicID/notes", r.CreateNote)
 	student.PATCH("/notes/:noteID", r.UpdateNote)
