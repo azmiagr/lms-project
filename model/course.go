@@ -85,6 +85,7 @@ type CourseDetailResponse struct {
 	Topics            []TopicWithContents `json:"topics"`
 	Exam              *ExamInfo           `json:"exam"`
 	Teachers          []UserInfo          `json:"teachers"`
+	EnrollmentCode    *string             `json:"enrollment_code,omitempty"`
 	Participants      []UserInfo          `json:"participants"`
 	TotalParticipants int                 `json:"total_participants"`
 	LastAccessed      *time.Time          `json:"last_accessed"`
