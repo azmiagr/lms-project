@@ -27,6 +27,7 @@ type IExamService interface {
 	SubmitExamFinal(studentID, attemptID uuid.UUID) (*model.SubmitExamFinalResponse, error)
 	ViewExamResult(studentID, attemptID uuid.UUID) (*model.ViewExamResultResponse, error)
 	GetMyExamAttempts(studentID uuid.UUID) (*model.GetMyExamAttemptsResponse, error)
+	RecordTabSwitch(studentID, attemptID uuid.UUID, param *model.RecordTabSwitchRequest) (*model.RecordTabSwitchResponse, error)
 }
 
 type ExamService struct {
@@ -642,6 +643,11 @@ func (s *ExamService) StartExamAttempt(studentID, examID uuid.UUID) (*model.Star
 		StartedAt: startedAt,
 		EndsAt:    endsAt,
 		Questions: questionViews,
+		LivesInfo: model.LivesInfo{
+			LivesRemaining: attempt.LiveRemaining,
+			TabSwitches:    attempt.TabSwitches,
+			IsDisqualified: attempt.IsDisqualified,
+		},
 	}, nil
 
 }
@@ -822,6 +828,11 @@ func (s *ExamService) ResumeExam(studentID uuid.UUID, examID uuid.UUID) (*model.
 		EndsAt:        endsAt,
 		TimeRemaining: timeRemaining,
 		Questions:     questionViews,
+		LivesInfo: model.LivesInfo{
+			LivesRemaining: attempt.LiveRemaining,
+			TabSwitches:    attempt.TabSwitches,
+			IsDisqualified: attempt.IsDisqualified,
+		},
 	}, nil
 }
 
@@ -835,6 +846,10 @@ func (s *ExamService) SubmitExamFinal(studentID, attemptID uuid.UUID) (*model.Su
 			return nil, apperrors.NotFound("attempt not found")
 		}
 		return nil, apperrors.InternalServer("failed to get attempt")
+	}
+
+	if attempt.IsDisqualified {
+		return nil, apperrors.Forbidden("attempt is disqualified")
 	}
 
 	if attempt.ElearningUserID != studentID {
@@ -1160,6 +1175,58 @@ func (s *ExamService) GetMyExamAttempts(studentID uuid.UUID) (*model.GetMyExamAt
 		Attempts: attemptSummaries,
 		Total:    len(attemptSummaries),
 	}, nil
+}
+
+func (s *ExamService) RecordTabSwitch(userID, attemptID uuid.UUID, param *model.RecordTabSwitchRequest) (*model.RecordTabSwitchResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	attempt, err := s.examRepo.RecordTabSwitch(tx, attemptID, userID)
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("attempt not found")
+		}
+		return nil, apperrors.InternalServer("failed to record tab switch")
+	}
+
+	if attempt.Status == "submitted" {
+		return nil, apperrors.BadRequest("exam already submitted")
+	}
+
+	if attempt.IsDisqualified {
+		err = s.examRepo.DisqualifyExamAttempt(tx, attemptID, "Exceeded maximum tab switches")
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to disqualify exam")
+		}
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	warningMessage := ""
+	if attempt.IsDisqualified {
+		warningMessage = "Ujian Anda telah didiskualifikasi karena terlalu banyak pindah tab"
+	} else if attempt.LiveRemaining == 2 {
+		warningMessage = "Peringatan: Anda memiliki 2 nyawa tersisa"
+	} else if attempt.LiveRemaining == 1 {
+		warningMessage = "Peringatan Terakhir: Anda hanya memiliki 1 nyawa tersisa!"
+	}
+
+	var disqualificationReason *string
+	if attempt.IsDisqualified && attempt.DisqualificationReason != "" {
+		disqualificationReason = &attempt.DisqualificationReason
+	}
+
+	return &model.RecordTabSwitchResponse{
+		LivesRemaining:         attempt.LiveRemaining,
+		TabSwitches:            attempt.TabSwitches,
+		IsDisqualified:         attempt.IsDisqualified,
+		WarningMessage:         warningMessage,
+		DisqualificationReason: disqualificationReason,
+	}, nil
+
 }
 
 func (s *ExamService) getCorrectAnswer(question *entity.Question) []uuid.UUID {
