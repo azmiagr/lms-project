@@ -325,3 +325,33 @@ func (r *Rest) GetMyExamAttempts(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "exam attempts retrieved successfully", result)
 }
+
+func (r *Rest) RecordTabSwitch(c *gin.Context) {
+	var userID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			userID = u.ElearningUserID
+		}
+	}
+
+	attemptID, err := uuid.Parse(c.Param("attemptID"))
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid attempt ID", err)
+		return
+	}
+
+	var req model.RecordTabSwitchRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to bind input", err)
+		return
+	}
+
+	result, err := r.service.Exam.RecordTabSwitch(userID, attemptID, &req)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "tab switch recorded", result)
+}
