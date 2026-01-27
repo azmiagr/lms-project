@@ -16,4 +16,5 @@ type Topic struct {
 	UpdatedAt   time.Time `json:"updated_at" gorm:"autoUpdateTime"`
 
 	Contents []Content `json:"contents" gorm:"foreignKey:TopicID;constraint:onDelete:CASCADE"`
+	Notes    []Note    `json:"notes" gorm:"foreignKey:TopicID;constraint:onDelete:CASCADE"`
 }

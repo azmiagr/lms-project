@@ -36,10 +36,9 @@ type CourseCard struct {
 	Name               string    `json:"name"`
 	Description        string    `json:"description"`
 	ImageURL           string    `json:"image_url"`
-	EnrollmentCode     string    `json:"enrollment_code"`
 	StudentCount       int       `json:"student_count"`
 	IsEnrolled         bool      `json:"is_enrolled"`
-	ProgressPercentage *float64  `json:"progress_percentage"` // NULL if not enrolled
+	ProgressPercentage *float64  `json:"progress_percentage"`
 	CreatedAt          time.Time `json:"created_at"`
 }
 type PaginationMetadata struct {
@@ -89,6 +88,7 @@ type CourseDetailResponse struct {
 	Participants      []UserInfo          `json:"participants"`
 	TotalParticipants int                 `json:"total_participants"`
 	LastAccessed      *time.Time          `json:"last_accessed"`
+	MyNotes           []*NoteSummary      `json:"my_notes"`
 }
 
 type ProgressInfo struct {

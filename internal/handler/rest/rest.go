@@ -108,6 +108,10 @@ func (r *Rest) MountEndpoint() {
 	student.POST("/exams/:examID/start", r.StartExamAttempt)
 	student.POST("/exams-attempt/:attemptID/answers", r.SubmitExamAnswer)
 	student.POST("/exams-attempt/:attemptID/submit", r.SubmitExamFinal)
+	student.GET("/topics/:topicID/notes", r.GetTopicNotes)
+	student.POST("/topics/:topicID/notes", r.CreateNote)
+	student.PATCH("/notes/:noteID", r.UpdateNote)
+	student.DELETE("/notes/:noteID", r.DeleteNote)
 
 	course := baseURL.Group("/courses")
 	course.GET("/browse", r.middleware.OptionalAuthenticateELearningUser, r.BrowseCourses)

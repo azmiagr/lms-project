@@ -37,9 +37,10 @@ type CourseService struct {
 	contentRepo       repository.IContentRepository
 	examRepo          repository.IExamRepository
 	elearningUserRepo repository.IELearningUserRepository
+	noteRepo          repository.INoteRepository
 }
 
-func NewCourseService(courseRepo repository.ICourseRepository, supabase supabase.Interface, topicRepo repository.ITopicRepository, contentRepo repository.IContentRepository, examRepo repository.IExamRepository, elearningUserRepo repository.IELearningUserRepository) ICourseService {
+func NewCourseService(courseRepo repository.ICourseRepository, supabase supabase.Interface, topicRepo repository.ITopicRepository, contentRepo repository.IContentRepository, examRepo repository.IExamRepository, elearningUserRepo repository.IELearningUserRepository, noteRepo repository.INoteRepository) ICourseService {
 	return &CourseService{
 		db:                mariadb.Connection,
 		courseRepo:        courseRepo,
@@ -48,6 +49,7 @@ func NewCourseService(courseRepo repository.ICourseRepository, supabase supabase
 		contentRepo:       contentRepo,
 		examRepo:          examRepo,
 		elearningUserRepo: elearningUserRepo,
+		noteRepo:          noteRepo,
 	}
 }
 
@@ -149,7 +151,6 @@ func (s *CourseService) BrowseCourses(userID uuid.UUID, param *model.BrowseCours
 			Name:               course.Name,
 			Description:        course.Description,
 			ImageURL:           course.ImageURL,
-			EnrollmentCode:     course.EnrollmentCode,
 			StudentCount:       studentCount,
 			IsEnrolled:         isEnrolled,
 			ProgressPercentage: progressPercentage,
@@ -436,6 +437,16 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 		}
 	}
 
+	myNotes, _ := s.noteRepo.GetNotesByCourse(tx, courseID, userID)
+	if myNotes == nil {
+		myNotes = []*model.NoteSummary{}
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
 	return &model.CourseDetailResponse{
 		CourseID:    course.CourseID,
 		Name:        course.Name,
@@ -452,6 +463,7 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 		Participants:      participantInfos,
 		TotalParticipants: total,
 		LastAccessed:      nil,
+		MyNotes:           myNotes,
 	}, nil
 
 }
