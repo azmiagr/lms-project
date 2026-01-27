@@ -24,6 +24,7 @@ type Repository struct {
 	QuizAnswer        IQuizAnswerRepository
 	ExpHistory        IExpHistoryRepository
 	ExamAnswer        IExamAnswerRepository
+	Note              INoteRepository
 }
 
 func NewRepository(db *gorm.DB) *Repository {
@@ -49,5 +50,6 @@ func NewRepository(db *gorm.DB) *Repository {
 		QuizAnswer:        NewQuizAnswerRepository(db),
 		ExpHistory:        NewExpHistoryRepository(db),
 		ExamAnswer:        NewExamAnswerRepository(db),
+		Note:              NewNoteRepository(db),
 	}
 }
