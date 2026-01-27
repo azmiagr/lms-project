@@ -27,6 +27,7 @@ type ELearningUser struct {
 	ContentProgresses []ContentProgress `json:"content_progresses" gorm:"foreignKey:ElearningUserID"`
 	ExpHistories      []ExpHistory      `json:"exp_histories" gorm:"foreignKey:ElearningUserID;constraint:onDelete:CASCADE"`
 	OtpCodes          []OtpCode         `json:"otp_codes" gorm:"foreignKey:ElearningUserID"`
+	Notes             []Note            `json:"notes" gorm:"foreignKey:ElearningUserID;constraint:onDelete:CASCADE"`
 	EnrolledCourses   []Course          `gorm:"many2many:course_enrollment;foreignKey:ElearningUserID;joinForeignKey:ElearningUserID;References:CourseID;joinReferences:CourseID"`
 	TeachingCourses   []Course          `gorm:"many2many:course_teaching;foreignKey:ElearningUserID;joinForeignKey:ElearningUserID;References:CourseID;joinReferences:CourseID"`
 }
