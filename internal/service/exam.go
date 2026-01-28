@@ -29,6 +29,7 @@ type IExamService interface {
 	GetMyExamAttempts(studentID uuid.UUID) (*model.GetMyExamAttemptsResponse, error)
 	RecordTabSwitch(studentID, attemptID uuid.UUID, param *model.RecordTabSwitchRequest) (*model.RecordTabSwitchResponse, error)
 	GetExamDashboard(examID uuid.UUID) (*model.AdminExamDashboardResponse, error)
+	GetUpcomingExam() (*model.UpcomingExamResponse, error)
 }
 
 type ExamService struct {
@@ -1260,6 +1261,24 @@ func (s *ExamService) GetExamDashboard(examID uuid.UUID) (*model.AdminExamDashbo
 		Leaderboard:              leaderboard,
 	}, nil
 
+}
+
+func (s *ExamService) GetUpcomingExam() (*model.UpcomingExamResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetUpcomingExam(tx)
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("upcoming exam not found")
+		}
+		return nil, apperrors.InternalServer("failed to get upcoming exam")
+	}
+
+	return &model.UpcomingExamResponse{
+		Title:   exam.Title,
+		StartAt: *exam.StartTime,
+	}, nil
 }
 
 func (s *ExamService) getCorrectAnswer(question *entity.Question) []uuid.UUID {

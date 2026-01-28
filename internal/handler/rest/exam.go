@@ -371,3 +371,13 @@ func (r *Rest) GetExamDashboard(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "exam dashboard retrieved successfully", result)
 }
+
+func (r *Rest) GetUpcomingExam(c *gin.Context) {
+	result, err := r.service.Exam.GetUpcomingExam()
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "upcoming exam retrieved successfully", result)
+}

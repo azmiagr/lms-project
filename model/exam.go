@@ -264,3 +264,8 @@ type LeaderboardItem struct {
 	SchoolName string  `json:"school_name"`
 	Status     string  `json:"status"`
 }
+
+type UpcomingExamResponse struct {
+	Title   string    `json:"title"`
+	StartAt time.Time `json:"start_at"`
+}
