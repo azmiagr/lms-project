@@ -402,12 +402,13 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 		}
 
 		topicsWithContent = append(topicsWithContent, model.TopicWithContents{
-			TopicID:     topic.TopicID,
-			Title:       topic.Name,
-			Description: topic.Description,
-			Sequence:    topic.Sequence,
-			Status:      status,
-			Contents:    contentInfos,
+			TopicID:       topic.TopicID,
+			Title:         topic.Name,
+			Description:   topic.Description,
+			TotalContents: totalContent,
+			Sequence:      topic.Sequence,
+			Status:        status,
+			Contents:      contentInfos,
 		})
 	}
 
