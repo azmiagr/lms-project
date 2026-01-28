@@ -28,6 +28,7 @@ type IExamService interface {
 	ViewExamResult(studentID, attemptID uuid.UUID) (*model.ViewExamResultResponse, error)
 	GetMyExamAttempts(studentID uuid.UUID) (*model.GetMyExamAttemptsResponse, error)
 	RecordTabSwitch(studentID, attemptID uuid.UUID, param *model.RecordTabSwitchRequest) (*model.RecordTabSwitchResponse, error)
+	GetExamDashboard(examID uuid.UUID) (*model.AdminExamDashboardResponse, error)
 }
 
 type ExamService struct {
@@ -1225,6 +1226,38 @@ func (s *ExamService) RecordTabSwitch(userID, attemptID uuid.UUID, param *model.
 		IsDisqualified:         attempt.IsDisqualified,
 		WarningMessage:         warningMessage,
 		DisqualificationReason: disqualificationReason,
+	}, nil
+
+}
+
+func (s *ExamService) GetExamDashboard(examID uuid.UUID) (*model.AdminExamDashboardResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamID: examID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get exam")
+	}
+
+	total, disqualified, cheating, err := s.examRepo.GetExamDashboardMetrics(tx, examID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get dashboard metrics")
+	}
+
+	leaderboard, err := s.examRepo.GetExamLeaderboard(tx, examID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get leaderboard")
+	}
+
+	return &model.AdminExamDashboardResponse{
+		ExamID:                   exam.ExamID,
+		ExamTitle:                exam.Title,
+		TotalParticipants:        total,
+		DisqualifiedParticipants: disqualified,
+		CheatingReports:          cheating,
+		Leaderboard:              leaderboard,
 	}, nil
 
 }
