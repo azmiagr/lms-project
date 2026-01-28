@@ -355,3 +355,19 @@ func (r *Rest) RecordTabSwitch(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "tab switch recorded", result)
 }
+
+func (r *Rest) GetExamDashboard(c *gin.Context) {
+	examID, err := uuid.Parse(c.Param("examID"))
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid exam ID", err)
+		return
+	}
+
+	result, err := r.service.Exam.GetExamDashboard(examID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "exam dashboard retrieved successfully", result)
+}

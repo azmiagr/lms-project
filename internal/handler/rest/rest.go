@@ -58,6 +58,7 @@ func (r *Rest) MountEndpoint() {
 	teacher.GET("/content/:contentID/quiz/configure", r.GetQuizConfiguration)
 	teacher.GET("/content/:contentID/quiz/results", r.GetQuizResults)
 	teacher.GET("/exams/:examID/results", r.ViewExamResults)
+	teacher.GET("/exams/:examID/dashboard", r.GetExamDashboard)
 	teacher.POST("/content/:contentID/quiz", r.AddQuestionToQuiz)
 	teacher.POST("/content/:contentID/quiz/configure", r.ConfigureQuiz)
 	teacher.POST("/add-course", r.CreateCourse)

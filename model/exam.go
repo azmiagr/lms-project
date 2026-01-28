@@ -246,3 +246,21 @@ type LivesInfo struct {
 	TabSwitches    int  `json:"tab_switches"`
 	IsDisqualified bool `json:"is_disqualified"`
 }
+
+type AdminExamDashboardResponse struct {
+	ExamID                   uuid.UUID          `json:"exam_id"`
+	ExamTitle                string             `json:"exam_title"`
+	TotalParticipants        int64              `json:"total_participants"`
+	DisqualifiedParticipants int64              `json:"disqualified_participants"`
+	CheatingReports          int64              `json:"cheating_reports"`
+	Leaderboard              []*LeaderboardItem `json:"leaderboard"`
+}
+type LeaderboardItem struct {
+	Rank       int     `json:"rank"`
+	TeamName   string  `json:"team_name"`
+	Score      float64 `json:"score"`
+	Duration   string  `json:"duration"`
+	Violence   int     `json:"violence"`
+	SchoolName string  `json:"school_name"`
+	Status     string  `json:"status"`
+}

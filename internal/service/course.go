@@ -327,6 +327,14 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 		}
 	}
 
+	var isTeaching bool
+	if role.RoleName == "teacher" {
+		isTeaching, err = s.courseRepo.IsUserTeaching(tx, courseID, userID)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to check teaching status")
+		}
+	}
+
 	topics, err := s.topicRepo.GetTopicByCourseID(tx, courseID)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to get topics")
@@ -336,7 +344,7 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 	totalContent := 0
 	completedContents := 0
 
-	for _, topic := range topics {
+	for i, topic := range topics {
 		contents, err := s.contentRepo.GetContentByTopicID(tx, topic.TopicID)
 		if err != nil {
 			continue
@@ -372,11 +380,25 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 			})
 		}
 
-		status := "locked"
+		completionStatus := "unlocked"
 		if topicCompletedCount == len(contents) && len(contents) > 0 {
-			status = "completed"
+			completionStatus = "completed"
 		} else if topicCompletedCount > 0 {
-			status = "in_progress"
+			completionStatus = "in_progress"
+		}
+
+		status := "locked"
+		if i == 0 {
+			status = completionStatus
+		} else if len(topicsWithContent) > 0 {
+			prevTopic := topicsWithContent[len(topicsWithContent)-1]
+			if prevTopic.Status == "completed" {
+				status = completionStatus
+			}
+		}
+
+		if isTeaching {
+			status = completionStatus
 		}
 
 		topicsWithContent = append(topicsWithContent, model.TopicWithContents{

@@ -609,7 +609,7 @@ func (s *ContentService) UpdateMediaBlock(teacherID, blockID uuid.UUID, file *mu
 	}
 
 	var mediaURL string
-	if param.MediaType == "youtube" {
+	if param.MediaType == "video" {
 		mediaURL = param.YoutubeURL
 	} else {
 		mediaURL, err = s.supabase.UploadFile(file)
