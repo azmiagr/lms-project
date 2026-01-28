@@ -17,6 +17,7 @@ type IContentRepository interface {
 	UpdateContent(tx *gorm.DB, content *entity.Content) error
 	DeleteContent(tx *gorm.DB, contentID uuid.UUID) error
 	UpdateContentSequence(tx *gorm.DB, contentID uuid.UUID, sequence int) error
+	GetQuizConfig(tx *gorm.DB, contentID uuid.UUID) (*entity.QuizConfiguration, error)
 }
 
 type ContentRepository struct {
@@ -113,4 +114,13 @@ func (r *ContentRepository) UpdateContentSequence(tx *gorm.DB, contentID uuid.UU
 		return err
 	}
 	return nil
+}
+
+func (r *ContentRepository) GetQuizConfig(tx *gorm.DB, contentID uuid.UUID) (*entity.QuizConfiguration, error) {
+	var config entity.QuizConfiguration
+	err := tx.Where("content_id = ?", contentID).First(&config).Error
+	if err != nil {
+		return nil, err
+	}
+	return &config, nil
 }

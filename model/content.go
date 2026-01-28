@@ -197,3 +197,32 @@ type MarkCompleteResponse struct {
 	ExpGained   int        `json:"exp_gained"`
 	TotalExp    int        `json:"total_exp"`
 }
+
+type GetQuizDetailsResponse struct {
+	ContentID   uuid.UUID      `json:"content_id"`
+	Title       string         `json:"title"`
+	Description string         `json:"description"`
+	Settings    QuizSettings   `json:"settings"`
+	Questions   []QuizQuestion `json:"questions"`
+}
+
+type QuizSettings struct {
+	TimeLimit       int `json:"time_limit"`
+	PassingScore    int `json:"passing_score"`
+	QuestionsToShow int `json:"questions_to_show"`
+}
+
+type QuizQuestion struct {
+	QuestionID uuid.UUID    `json:"question_id"`
+	Text       string       `json:"text"`
+	Type       string       `json:"type"`
+	Points     int          `json:"points"`
+	Difficulty string       `json:"difficulty"`
+	Options    []QuizOption `json:"options"`
+}
+
+type QuizOption struct {
+	OptionID  uuid.UUID `json:"option_id"`
+	Text      string    `json:"text"`
+	IsCorrect bool      `json:"is_correct"`
+}
