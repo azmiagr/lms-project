@@ -32,6 +32,7 @@ type IContentService interface {
 	AddQuestionToQuizBlock(teacherID, blockID uuid.UUID, param *model.AddQuestionRequest) (*model.AddQuestionResponse, error)
 	MarkContentComplete(studentID, contentID uuid.UUID) (*model.MarkCompleteResponse, error)
 	MarkContentIncomplete(studentID, contentID uuid.UUID) (*model.MarkCompleteResponse, error)
+	GetQuizDetails(teacherID, contentID uuid.UUID) (*model.GetQuizDetailsResponse, error)
 }
 
 type ContentService struct {
@@ -1084,6 +1085,93 @@ func (s *ContentService) MarkContentIncomplete(studentID, contentID uuid.UUID) (
 		ContentID:   contentID,
 		IsCompleted: false,
 		CompletedAt: &now,
+	}, nil
+}
+
+func (s *ContentService) GetQuizDetails(teacherID, contentID uuid.UUID) (*model.GetQuizDetailsResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	content, err := s.contentRepo.GetContent(tx, model.ContentParam{
+		ContentID: contentID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("content not found")
+		}
+		return nil, apperrors.InternalServer("failed to get content")
+	}
+
+	topic, err := s.topicRepo.GetTopic(tx, model.TopicParam{
+		TopicID: content.TopicID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get topic")
+	}
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, topic.CourseID, teacherID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check teaching status")
+	}
+
+	if !isTeaching {
+		return nil, apperrors.Forbidden("you are not teaching this course")
+	}
+
+	config, err := s.contentRepo.GetQuizConfig(tx, contentID)
+	if err != nil && err != gorm.ErrRecordNotFound {
+		return nil, apperrors.InternalServer("failed to get quiz config")
+	}
+
+	questions, err := s.questionRepo.GetQuestionByContentID(tx, contentID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get questions")
+	}
+
+	var quizQuestions []model.QuizQuestion
+	for _, q := range questions {
+		var options []model.QuizOption
+		for _, o := range q.Options {
+			isCorrect := false
+			if o.IsCorrect != nil {
+				isCorrect = *o.IsCorrect
+			}
+			options = append(options, model.QuizOption{
+				OptionID:  o.OptionID,
+				Text:      o.OptionText,
+				IsCorrect: isCorrect,
+			})
+		}
+		quizQuestions = append(quizQuestions, model.QuizQuestion{
+			QuestionID: q.QuestionID,
+			Text:       q.QuestionText,
+			Type:       q.QuestionType,
+			Points:     q.Points,
+			Difficulty: q.Difficulty,
+			Options:    options,
+		})
+	}
+
+	settings := model.QuizSettings{}
+	if config != nil {
+		if config.TimeLimitMinutes != nil {
+			settings.TimeLimit = *config.TimeLimitMinutes
+		}
+		settings.PassingScore = int(config.PassingScore)
+		settings.QuestionsToShow = config.QuestionsToShow
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.GetQuizDetailsResponse{
+		ContentID:   content.ContentID,
+		Title:       content.Title,
+		Description: content.Description,
+		Settings:    settings,
+		Questions:   quizQuestions,
 	}, nil
 }
 
