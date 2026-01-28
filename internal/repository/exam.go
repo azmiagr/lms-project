@@ -29,6 +29,7 @@ type IExamRepository interface {
 	RecordTabSwitch(tx *gorm.DB, attemptID, userID uuid.UUID) (*entity.ExamAttempt, error)
 	GetExamDashboardMetrics(tx *gorm.DB, examID uuid.UUID) (int64, int64, int64, error)
 	GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*model.LeaderboardItem, error)
+	GetUpcomingExam(tx *gorm.DB) (*entity.Exam, error)
 }
 
 type ExamRepository struct {
@@ -88,6 +89,16 @@ func (r *ExamRepository) GetUserExamAttempt(tx *gorm.DB, examID, userID uuid.UUI
 func (r *ExamRepository) GetExam(tx *gorm.DB, param model.ExamParam) (*entity.Exam, error) {
 	var exam *entity.Exam
 	err := tx.Where(&param).First(&exam).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return exam, nil
+}
+
+func (r *ExamRepository) GetUpcomingExam(tx *gorm.DB) (*entity.Exam, error) {
+	var exam *entity.Exam
+	err := tx.Where("start_time > ?", time.Now()).Order("start_time ASC").First(&exam).Error
 	if err != nil {
 		return nil, err
 	}

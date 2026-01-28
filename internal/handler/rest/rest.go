@@ -26,6 +26,7 @@ func NewRest(service *service.Service, middleware middleware.Interface) *Rest {
 func (r *Rest) MountEndpoint() {
 	r.router.Use(r.middleware.Cors())
 	baseURL := r.router.Group("/api/v1")
+	baseURL.GET("/upcoming-exam", r.GetUpcomingExam)
 
 	province := baseURL.Group("/province")
 	province.GET("/all", r.GetAllProvince)
