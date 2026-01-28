@@ -226,3 +226,19 @@ type QuizOption struct {
 	Text      string    `json:"text"`
 	IsCorrect bool      `json:"is_correct"`
 }
+
+type CheckAnswerRequest struct {
+	QuestionID        uuid.UUID             `json:"question_id" binding:"required"`
+	SelectedOptionID  *uuid.UUID            `json:"selected_option_id"`
+	SelectedOptionIDs []uuid.UUID           `json:"selected_option_ids"`
+	MatchingPairs     []MatchingPairRequest `json:"matching_pairs"`
+}
+
+type CheckAnswerResponse struct {
+	QuestionID       uuid.UUID             `json:"question_id"`
+	IsCorrect        bool                  `json:"is_correct"`
+	CorrectOptionID  *uuid.UUID            `json:"correct_option_id,omitempty"`
+	CorrectOptionIDs []uuid.UUID           `json:"correct_option_ids,omitempty"`
+	CorrectPairs     []MatchingPairRequest `json:"correct_pairs,omitempty"`
+	Explanation      string                `json:"explanation,omitempty"`
+}
