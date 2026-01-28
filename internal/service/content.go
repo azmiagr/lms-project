@@ -33,6 +33,7 @@ type IContentService interface {
 	MarkContentComplete(studentID, contentID uuid.UUID) (*model.MarkCompleteResponse, error)
 	MarkContentIncomplete(studentID, contentID uuid.UUID) (*model.MarkCompleteResponse, error)
 	GetQuizDetails(teacherID, contentID uuid.UUID) (*model.GetQuizDetailsResponse, error)
+	CheckQuizAnswer(param *model.CheckAnswerRequest) (*model.CheckAnswerResponse, error)
 }
 
 type ContentService struct {
@@ -1173,6 +1174,76 @@ func (s *ContentService) GetQuizDetails(teacherID, contentID uuid.UUID) (*model.
 		Settings:    settings,
 		Questions:   quizQuestions,
 	}, nil
+}
+
+func (s *ContentService) CheckQuizAnswer(param *model.CheckAnswerRequest) (*model.CheckAnswerResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	question, err := s.questionRepo.GetQuestion(tx, model.QuestionParam{
+		QuestionID: param.QuestionID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("question not found")
+		}
+		return nil, apperrors.InternalServer("failed to get question")
+	}
+
+	options, err := s.optionRepo.GetOptionsByQuestionID(tx, question.QuestionID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get options")
+	}
+
+	var correctOptionID *uuid.UUID
+	var correctOptionIDs []uuid.UUID
+	var isCorrect bool
+
+	correctOptionsMap := make(map[uuid.UUID]bool)
+	for _, opt := range options {
+		if opt.IsCorrect != nil && *opt.IsCorrect {
+			correctOptionIDs = append(correctOptionIDs, opt.OptionID)
+			correctOptionsMap[opt.OptionID] = true
+
+			id := opt.OptionID
+			correctOptionID = &id
+		}
+	}
+
+	if len(param.SelectedOptionIDs) > 0 {
+		if len(param.SelectedOptionIDs) == len(correctOptionsMap) {
+			matchCount := 0
+			for _, selectedID := range param.SelectedOptionIDs {
+				if correctOptionsMap[selectedID] {
+					matchCount++
+				}
+			}
+			if matchCount == len(correctOptionsMap) {
+				isCorrect = true
+			}
+		}
+	} else if param.SelectedOptionID != nil {
+		if correctOptionsMap[*param.SelectedOptionID] {
+			isCorrect = true
+		}
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	response := &model.CheckAnswerResponse{
+		QuestionID: param.QuestionID,
+		IsCorrect:  isCorrect,
+	}
+
+	if !isCorrect {
+		response.CorrectOptionID = correctOptionID
+		response.CorrectOptionIDs = correctOptionIDs
+	}
+
+	return response, nil
 }
 
 func getPointsFromDifficulty(difficulty string) int {

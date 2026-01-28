@@ -10,6 +10,7 @@ import (
 type IOptionRepository interface {
 	CreateOption(tx *gorm.DB, option *entity.Option) error
 	DeleteOptionsByQuestionID(tx *gorm.DB, questionID uuid.UUID) error
+	GetOptionsByQuestionID(tx *gorm.DB, questionID uuid.UUID) ([]*entity.Option, error)
 }
 
 type OptionRepository struct {
@@ -36,4 +37,14 @@ func (r *OptionRepository) DeleteOptionsByQuestionID(tx *gorm.DB, questionID uui
 	}
 
 	return nil
+}
+
+func (r *OptionRepository) GetOptionsByQuestionID(tx *gorm.DB, questionID uuid.UUID) ([]*entity.Option, error) {
+	var options []*entity.Option
+	err := tx.Where("question_id = ?", questionID).Find(&options).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return options, nil
 }

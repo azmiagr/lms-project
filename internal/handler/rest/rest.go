@@ -104,6 +104,7 @@ func (r *Rest) MountEndpoint() {
 	student.POST("/content/:contentID/complete", r.MarkContentComplete)
 	student.POST("/content/:contentID/incomplete", r.MarkContentIncomplete)
 	student.POST("/content/:contentID/quiz/start", r.StartQuiz)
+	student.POST("/content/quiz/check-answer", r.CheckQuizAnswer)
 	student.POST("/quiz-attempts/:attemptID/answers", r.SubmitAnswer)
 	student.POST("/quiz-attempts/:attemptID/submit", r.SubmitQuiz)
 	student.POST("/exams/access", r.AccessExam)

@@ -462,3 +462,19 @@ func (r *Rest) GetQuizDetails(c *gin.Context) {
 	}
 	response.Success(c, http.StatusOK, "quiz details retrieved successfully", result)
 }
+
+func (r *Rest) CheckQuizAnswer(c *gin.Context) {
+	var param model.CheckAnswerRequest
+	if err := c.ShouldBindJSON(&param); err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid request body", err)
+		return
+	}
+
+	result, err := r.service.Content.CheckQuizAnswer(&param)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "answer checked successfully", result)
+}
