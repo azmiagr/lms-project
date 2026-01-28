@@ -83,11 +83,6 @@ func (s *ExamService) CreateExam(teacherID, courseID uuid.UUID, param *model.Cre
 		return nil, apperrors.Forbidden("user is not teaching this course")
 	}
 
-	existingExam, err := s.examRepo.GetExamByCourseID(tx, courseID)
-	if err == nil && existingExam != nil {
-		return nil, apperrors.Conflict("exam already exists for this course")
-	}
-
 	if param.StartTime != nil && param.EndTime != nil {
 		if param.EndTime.Before(*param.StartTime) {
 			return nil, apperrors.BadRequest("end_time must be after start_time")
