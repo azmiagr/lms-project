@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"fmt"
 	"stuudi/entity"
 	"stuudi/model"
 	"time"
@@ -26,6 +27,8 @@ type IExamRepository interface {
 	GetUserExamAttempts(tx *gorm.DB, userID uuid.UUID) ([]*entity.ExamAttempt, error)
 	DisqualifyExamAttempt(tx *gorm.DB, attemptID uuid.UUID, reason string) error
 	RecordTabSwitch(tx *gorm.DB, attemptID, userID uuid.UUID) (*entity.ExamAttempt, error)
+	GetExamDashboardMetrics(tx *gorm.DB, examID uuid.UUID) (int64, int64, int64, error)
+	GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*model.LeaderboardItem, error)
 }
 
 type ExamRepository struct {
@@ -205,4 +208,99 @@ func (r *ExamRepository) DisqualifyExamAttempt(tx *gorm.DB, attemptID uuid.UUID,
 			"submitted_at":            now,
 			"score":                   &zero,
 		}).Error
+}
+
+func (r *ExamRepository) GetExamDashboardMetrics(tx *gorm.DB, examID uuid.UUID) (int64, int64, int64, error) {
+	var totalParticipants int64
+	var disqualified int64
+	var cheatingReports int64
+
+	err := tx.Model(&entity.ExamAttempt{}).
+		Where("exam_id = ?", examID).
+		Distinct("elearning_user_id").
+		Count(&totalParticipants).Error
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	err = tx.Model(&entity.ExamAttempt{}).
+		Where("exam_id = ?", examID).
+		Where("is_disqualified = ?", true).
+		Count(&disqualified).Error
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	type SumResult struct {
+		Total int64
+	}
+
+	var result SumResult
+	err = tx.Model(&entity.ExamAttempt{}).
+		Select("COALESCE(SUM(tab_switches), 0) as total").
+		Where("exam_id = ?", examID).
+		Scan(&result).Error
+
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	cheatingReports = result.Total
+
+	return totalParticipants, disqualified, cheatingReports, nil
+}
+
+func (r *ExamRepository) GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*model.LeaderboardItem, error) {
+	var items []*model.LeaderboardItem
+	type QueryResult struct {
+		TeamName        string
+		MaxScore        float64
+		DurationSeconds int
+		TotalViolence   int
+		SchoolName      string
+		IsDisqualified  bool
+	}
+
+	var results []QueryResult
+	err := tx.Table("exam_attempts as ea").
+		Select("t.name as team_name, MAX(ea.score) as max_score, MIN(TIMESTAMPDIFF(SECOND, ea.started_at, ea.submitted_at)) as duration_seconds, SUM(ea.tab_switches) as total_violence, s.name as school_name, MAX(ea.is_disqualified) as is_disqualified").
+		Joins("JOIN e_learning_users u ON ea.elearning_user_id = u.elearning_user_id").
+		Joins("JOIN teams t ON u.elearning_user_id = t.elearning_user_id").
+		Joins("JOIN schools s ON u.school_id = s.school_id").
+		Where("ea.exam_id = ?", examID).
+		Where("ea.submitted_at IS NOT NULL").
+		Group("t.team_id, s.name, t.name").
+		Order("max_score DESC, duration_seconds ASC, total_violence ASC").
+		Limit(10).
+		Scan(&results).Error
+	if err != nil {
+		return nil, err
+	}
+
+	rank := 1
+	for _, res := range results {
+		item := &model.LeaderboardItem{
+			Rank:       rank,
+			TeamName:   res.TeamName,
+			Score:      res.MaxScore,
+			Violence:   res.TotalViolence,
+			SchoolName: res.SchoolName,
+		}
+
+		if res.IsDisqualified {
+			item.Status = "Eliminated"
+		} else if res.TotalViolence > 0 {
+			item.Status = "Cheating Flagged"
+		} else {
+			item.Status = "Active"
+		}
+
+		hours := res.DurationSeconds / 3600
+		minutes := (res.DurationSeconds % 3600) / 60
+		seconds := res.DurationSeconds % 60
+		item.Duration = fmt.Sprintf("%02d:%02d:%02d", hours, minutes, seconds)
+		items = append(items, item)
+		rank++
+	}
+
+	return items, nil
 }
