@@ -15,7 +15,7 @@ type Course struct {
 	CreatedAt      time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt      time.Time `json:"updated_at" gorm:"autoUpdateTime"`
 
-	Exam             *Exam           `json:"exam" gorm:"foreignKey:CourseID;constraint:onDelete:CASCADE"`
+	Exams            []Exam          `json:"exams" gorm:"foreignKey:CourseID;constraint:onDelete:CASCADE"`
 	Topics           []Topic         `json:"topics" gorm:"foreignKey:CourseID;constraint:onDelete:CASCADE"`
 	EnrolledStudents []ELearningUser `gorm:"many2many:course_enrollment;foreignKey:CourseID;joinForeignKey:CourseID;References:ElearningUserID;joinReferences:ElearningUserID;constraint:OnDelete:CASCADE"`
 	Teachers         []ELearningUser `gorm:"many2many:course_teaching;foreignKey:CourseID;joinForeignKey:CourseID;References:ElearningUserID;joinReferences:ElearningUserID;constraint:OnDelete:CASCADE"`
