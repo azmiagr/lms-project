@@ -3,6 +3,7 @@ package repository
 import (
 	"stuudi/entity"
 	"stuudi/model"
+	"stuudi/pkg/constant"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -18,6 +19,7 @@ type IELearningUserRepository interface {
 	GetElearningUserByName(tx *gorm.DB, name string) ([]*entity.ELearningUser, error)
 	EnrollUserToCourse(tx *gorm.DB, userID, courseID uuid.UUID) error
 	UnenrollUserFromCourse(tx *gorm.DB, userID, courseID uuid.UUID) error
+	GetNextUserSequence(tx *gorm.DB) (int, error)
 }
 
 type ELearningUserRepository struct {
@@ -113,4 +115,12 @@ func (r *ELearningUserRepository) UnenrollUserFromCourse(tx *gorm.DB, userID, co
 		return err
 	}
 	return nil
+}
+
+func (r *ELearningUserRepository) GetNextUserSequence(tx *gorm.DB) (int, error) {
+	var count int64
+	err := tx.Model(&entity.ELearningUser{}).
+		Where("role_id = ?", constant.RoleStudent).
+		Count(&count).Error
+	return int(count) + 1, err
 }
