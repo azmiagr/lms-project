@@ -54,6 +54,7 @@ func (r *Rest) MountEndpoint() {
 
 	teacher := baseURL.Group("/teacher")
 	teacher.Use(r.middleware.AuthenticateELearningUser, r.middleware.OnlyTeacher)
+	teacher.GET("/search/student", r.GetElearningUserByName)
 	teacher.GET("/courses", r.GetMyTeachingCourses)
 	teacher.GET("/courses/:courseID/students", r.GetEnrolledStudents)
 	teacher.GET("/content/:contentID/quiz/configure", r.GetQuizConfiguration)
@@ -61,6 +62,7 @@ func (r *Rest) MountEndpoint() {
 	teacher.GET("/content/:contentID/quiz/details", r.GetQuizDetails)
 	teacher.GET("/exams/:examID/results", r.ViewExamResults)
 	teacher.GET("/exams/:examID/dashboard", r.GetExamDashboard)
+	teacher.POST("/course/:courseID/enroll", r.EnrollUserToCourse)
 	teacher.POST("/content/:contentID/quiz", r.AddQuestionToQuiz)
 	teacher.POST("/content/:contentID/quiz/configure", r.ConfigureQuiz)
 	teacher.POST("/add-course", r.CreateCourse)
@@ -90,6 +92,7 @@ func (r *Rest) MountEndpoint() {
 	teacher.DELETE("/topics/:topicID", r.DeleteTopic)
 	teacher.DELETE("/courses/:courseID", r.DeleteCourse)
 	teacher.DELETE("/exams/:examID", r.DeleteExam)
+	teacher.DELETE("/course/:courseID/unenroll", r.UnenrollUserFromCourse)
 
 	student := baseURL.Group("/student")
 	student.Use(r.middleware.AuthenticateELearningUser)
