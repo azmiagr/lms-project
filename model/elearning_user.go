@@ -43,3 +43,8 @@ type AddParticipantResponse struct {
 	Password        string    `json:"password"`
 	TeamName        string    `json:"team_name"`
 }
+
+type GetMyProfileResponse struct {
+	Username string `json:"username"`
+	TotalExp int    `json:"total_exp"`
+}

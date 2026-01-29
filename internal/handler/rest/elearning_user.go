@@ -229,6 +229,24 @@ func (r *Rest) AddParticipantsBulk(c *gin.Context) {
 	response.Success(c, http.StatusOK, "success to add participants", result)
 }
 
+func (r *Rest) GetMyProfile(c *gin.Context) {
+	var userID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			userID = u.ElearningUserID
+		}
+	}
+
+	result, err := r.service.ELearningUser.GetMyProfile(userID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to get my profile", result)
+}
+
 func (r *Rest) DownloadParticipantTemplate(c *gin.Context) {
 	csvContent := "Asal Sekolah,Nama Tim,Nama Ketua,Nama Anggota 1,Nama Anggota 2\n"
 	c.Header("Content-Disposition", "attachment; filename=template_participants.csv")

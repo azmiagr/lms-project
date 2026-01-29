@@ -100,6 +100,7 @@ func (r *Rest) MountEndpoint() {
 
 	student := baseURL.Group("/student")
 	student.Use(r.middleware.AuthenticateELearningUser)
+	student.GET("/profile", r.GetMyProfile)
 	student.GET("/courses", r.GetMyEnrolledCourses)
 	student.GET("/courses/:courseID", r.GetCourseDetails)
 	student.GET("/courses/:courseID/topics", r.GetCourseTopics)

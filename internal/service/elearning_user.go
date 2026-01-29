@@ -34,6 +34,7 @@ type IELearningUserService interface {
 	UnenrollUserFromCourse(teacherID, courseID uuid.UUID, param *model.EnrollUserToCourseParam) error
 	AddParticipant(param *model.AddParticipantRequest) (*model.AddParticipantResponse, error)
 	AddParticipantsBulk(file io.Reader) ([]*model.AddParticipantResponse, error)
+	GetMyProfile(userID uuid.UUID) (*model.GetMyProfileResponse, error)
 }
 
 type ELearningUserService struct {
@@ -652,6 +653,23 @@ func (s *ELearningUserService) AddParticipantsBulk(file io.Reader) ([]*model.Add
 	}
 
 	return results, nil
+}
+
+func (s *ELearningUserService) GetMyProfile(userID uuid.UUID) (*model.GetMyProfileResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	user, err := s.elearningRepo.GetELearningUser(tx, model.UserParam{
+		ElearningUserID: userID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get user")
+	}
+
+	return &model.GetMyProfileResponse{
+		Username: user.Username,
+		TotalExp: user.TotalExp,
+	}, nil
 }
 
 func (s *ELearningUserService) parseCSV(file io.Reader) ([]*model.AddParticipantRequest, error) {
