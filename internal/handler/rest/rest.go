@@ -27,6 +27,7 @@ func (r *Rest) MountEndpoint() {
 	r.router.Use(r.middleware.Cors())
 	baseURL := r.router.Group("/api/v1")
 	baseURL.GET("/upcoming-exam", r.GetUpcomingExam)
+	baseURL.GET("/search/school", r.SearchSchool)
 
 	province := baseURL.Group("/province")
 	province.GET("/all", r.GetAllProvince)
@@ -75,6 +76,7 @@ func (r *Rest) MountEndpoint() {
 	teacher.POST("/blocks/:blockID/questions", r.AddQuestionToQuizBlock)
 	teacher.POST("/courses/:courseID/exam", r.CreateExam)
 	teacher.POST("/exams/:examID/questions", r.AddQuestionToExam)
+	teacher.POST("/add-participant", r.AddParticipant)
 	teacher.PATCH("/topics/:topicID", r.UpdateTopic)
 	teacher.PATCH("/courses/:courseID/topics/reorder", r.ReorderTopics)
 	teacher.PATCH("/content/:contentID", r.UpdateContent)

@@ -390,7 +390,7 @@ func (s *ExamService) ViewExamResults(teacherID, examID uuid.UUID) (*model.ViewE
 		attemptResponses = append(attemptResponses, model.StudentExamAttempt{
 			StudentID:    student.ElearningUserID,
 			StudentName:  student.FirstName + " " + student.LastName,
-			StudentEmail: student.Email,
+			StudentEmail: *student.Email,
 			TeamName:     teamName,
 			AttemptID:    attempt.AttemptID,
 			Score:        attempt.Score,
@@ -1130,6 +1130,7 @@ func (s *ExamService) GetMyExamAttempts(studentID uuid.UUID) (*model.GetMyExamAt
 			PassingScore: exam.PassingScore,
 			Status:       status,
 			StartedAt:    attempt.StartedAt,
+			EndedAt:      exam.EndTime,
 			SubmittedAt:  attempt.SubmittedAt,
 		})
 	}

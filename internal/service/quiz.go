@@ -585,7 +585,7 @@ func (s *QuizService) GetQuizResults(teacherID, contentID uuid.UUID) (*model.Qui
 			AttemptID:      attempt.AttemptID,
 			StudentID:      attempt.ElearningUserID,
 			StudentName:    student.FirstName + " " + student.LastName,
-			StudentEmail:   student.Email,
+			StudentEmail:   *student.Email,
 			Score:          attempt.Score,
 			TotalQuestions: attempt.TotalQuestion,
 			CorrectAnswers: attempt.CorrectAnswer,
