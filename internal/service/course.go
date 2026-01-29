@@ -619,7 +619,7 @@ func (s *CourseService) AddCoTeacher(currentTeacherID, courseID uuid.UUID, param
 	return &model.AddCoTeacherResponse{
 		TeacherID: targetTeacher.ElearningUserID,
 		Name:      targetTeacher.FirstName + " " + targetTeacher.LastName,
-		Email:     targetTeacher.Email,
+		Email:     *targetTeacher.Email,
 		AddedAt:   time.Now(),
 	}, nil
 }
@@ -768,7 +768,7 @@ func (s *CourseService) GetEnrolledStudents(teacherID, courseID uuid.UUID, param
 		studentInfos = append(studentInfos, model.EnrolledStudentInfo{
 			StudentID:  student.ElearningUserID,
 			Name:       student.FirstName + " " + student.LastName,
-			Email:      student.Email,
+			Email:      *student.Email,
 			Team:       s.buildTeamInfo(student),
 			EnrolledAt: enrolledAt,
 		})
