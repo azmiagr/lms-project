@@ -16,3 +16,12 @@ type MembersResponse struct {
 	Name         string    `json:"name"`
 	NIS          string    `json:"nis"`
 }
+
+type GetElearningUserByName struct {
+	ElearningUserID uuid.UUID `json:"elearning_user_id"`
+	Name            string    `json:"name"`
+}
+
+type EnrollUserToCourseParam struct {
+	ElearningUserID uuid.UUID `json:"elearning_user_id" binding:"required"`
+}
