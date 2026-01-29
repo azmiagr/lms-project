@@ -288,9 +288,7 @@ func (s *ELearningUserService) Login(param *model.LoginRequest) (*model.AuthResp
 	tx := s.db.Begin()
 	defer tx.Rollback()
 
-	user, err := s.elearningRepo.GetELearningUser(tx, model.UserParam{
-		Email: param.Email,
-	})
+	user, err := s.elearningRepo.GetByUsernameOrEmail(tx, param.Identifier)
 	if err != nil {
 		return nil, apperrors.Unauthorized("user not found")
 	}
