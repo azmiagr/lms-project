@@ -2,6 +2,7 @@ package rest
 
 import (
 	"net/http"
+	"strings"
 	"stuudi/entity"
 	"stuudi/model"
 	"stuudi/pkg/response"
@@ -198,4 +199,39 @@ func (r *Rest) AddParticipant(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "success to add participant", result)
+}
+
+func (r *Rest) AddParticipantsBulk(c *gin.Context) {
+	file, err := c.FormFile("file")
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to get file", err)
+		return
+	}
+
+	if !strings.HasSuffix(file.Filename, ".csv") {
+		response.Error(c, http.StatusBadRequest, "file must be csv", nil)
+		return
+	}
+
+	openFile, err := file.Open()
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to open file", err)
+		return
+	}
+	defer openFile.Close()
+
+	result, err := r.service.ELearningUser.AddParticipantsBulk(openFile)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to add participants", result)
+}
+
+func (r *Rest) DownloadParticipantTemplate(c *gin.Context) {
+	csvContent := "Asal Sekolah,Nama Tim,Nama Ketua,Nama Anggota 1,Nama Anggota 2\n"
+	c.Header("Content-Disposition", "attachment; filename=template_participants.csv")
+	c.Header("Content-Type", "text/csv")
+	c.String(http.StatusOK, csvContent)
 }
