@@ -470,35 +470,6 @@ func (s *ExamService) AccessExam(studentID uuid.UUID, examCode string) (*model.A
 		return nil, apperrors.BadRequest("maximum attempts reached")
 	}
 
-	topics, err := s.topicRepo.GetTopicByCourseID(tx, exam.CourseID)
-	if err != nil {
-		return nil, apperrors.InternalServer("failed to get topics")
-	}
-
-	allTopicsComplete := true
-	for _, topic := range topics {
-		contents, _ := s.contentRepo.GetContentByTopicID(tx, topic.TopicID)
-		if len(contents) == 0 {
-			continue
-		}
-
-		var contentIDs []uuid.UUID
-		for _, content := range contents {
-			contentIDs = append(contentIDs, content.ContentID)
-		}
-
-		completedIDs, _ := s.contentProgressRepo.GetCompletedContentIDs(tx, studentID, contentIDs)
-
-		if len(completedIDs) < len(contentIDs) {
-			allTopicsComplete = false
-			break
-		}
-	}
-
-	if !allTopicsComplete {
-		return nil, apperrors.BadRequest("not all topics are completed")
-	}
-
 	questions, err := s.questionRepo.GetQuestionByExamID(tx, exam.ExamID)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to get questions")
@@ -509,7 +480,7 @@ func (s *ExamService) AccessExam(studentID uuid.UUID, examCode string) (*model.A
 		return nil, apperrors.InternalServer("failed to commit transaction")
 	}
 
-	canStart := attemptsLeft > 0 && allTopicsComplete
+	canStart := attemptsLeft > 0
 	message := "You can start the exam"
 	if !canStart {
 		message = "You cannot start the exam at this time"

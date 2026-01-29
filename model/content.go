@@ -242,3 +242,26 @@ type CheckAnswerResponse struct {
 	CorrectPairs     []MatchingPairRequest `json:"correct_pairs,omitempty"`
 	Explanation      string                `json:"explanation,omitempty"`
 }
+
+type ResumeQuizResponse struct {
+	AttemptID uuid.UUID            `json:"attempt_id"`
+	ContentID uuid.UUID            `json:"content_id"`
+	Questions []QuizQuestionDetail `json:"questions"`
+	Answers   []QuizAnswerDetail   `json:"answers"`
+}
+
+type QuizQuestionDetail struct {
+	QuestionID   uuid.UUID      `json:"question_id"`
+	QuestionText string         `json:"question_text"`
+	QuestionType string         `json:"question_type"`
+	Points       int            `json:"points"`
+	Sequence     int            `json:"sequence"`
+	Options      []OptionDetail `json:"options"`
+}
+
+type QuizAnswerDetail struct {
+	QuestionID        uuid.UUID             `json:"question_id"`
+	SelectedOptionID  *uuid.UUID            `json:"selected_option_id,omitempty"`
+	SelectedOptionIDs []uuid.UUID           `json:"selected_option_ids,omitempty"`
+	MatchingPairs     []MatchingPairRequest `json:"matching_pairs,omitempty"`
+}
