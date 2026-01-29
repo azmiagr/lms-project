@@ -503,3 +503,28 @@ func (r *Rest) ResumeQuiz(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "quiz resumed successfully", result)
 }
+
+func (r *Rest) GetContentDetailsForTeacher(c *gin.Context) {
+	var teacherID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			teacherID = u.ElearningUserID
+		}
+	}
+
+	contentIDStr := c.Param("contentID")
+	contentID, err := uuid.Parse(contentIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid content ID", err)
+		return
+	}
+
+	result, err := r.service.Content.GetContentDetailsForTeacher(contentID, teacherID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "content details retrieved successfully", result)
+}

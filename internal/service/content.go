@@ -34,6 +34,7 @@ type IContentService interface {
 	MarkContentIncomplete(studentID, contentID uuid.UUID) (*model.MarkCompleteResponse, error)
 	GetQuizDetails(teacherID, contentID uuid.UUID) (*model.GetQuizDetailsResponse, error)
 	CheckQuizAnswer(param *model.CheckAnswerRequest) (*model.CheckAnswerResponse, error)
+	GetContentDetailsForTeacher(contentID, teacherID uuid.UUID) (*model.GetContentDetailsTeacherResponse, error)
 }
 
 type ContentService struct {
@@ -48,9 +49,10 @@ type ContentService struct {
 	contentProgressRepo  repository.IContentProgressRepository
 	elearningUserService IELearningUserService
 	elearningUserRepo    repository.IELearningUserRepository
+	quizConfigRepo       repository.IQuizConfigurationRepository
 }
 
-func NewContentService(contentRepo repository.IContentRepository, contentBlockRepo repository.IContentBlockRepository, courseRepo repository.ICourseRepository, topicRepo repository.ITopicRepository, supabase supabase.Interface, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentProgressRepo repository.IContentProgressRepository, elearningUserService IELearningUserService, elearningUserRepo repository.IELearningUserRepository) IContentService {
+func NewContentService(contentRepo repository.IContentRepository, contentBlockRepo repository.IContentBlockRepository, courseRepo repository.ICourseRepository, topicRepo repository.ITopicRepository, supabase supabase.Interface, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentProgressRepo repository.IContentProgressRepository, elearningUserService IELearningUserService, elearningUserRepo repository.IELearningUserRepository, quizConfigRepo repository.IQuizConfigurationRepository) IContentService {
 	return &ContentService{
 		db:                   mariadb.Connection,
 		contentRepo:          contentRepo,
@@ -63,6 +65,7 @@ func NewContentService(contentRepo repository.IContentRepository, contentBlockRe
 		contentProgressRepo:  contentProgressRepo,
 		elearningUserService: elearningUserService,
 		elearningUserRepo:    elearningUserRepo,
+		quizConfigRepo:       quizConfigRepo,
 	}
 }
 
@@ -1244,6 +1247,106 @@ func (s *ContentService) CheckQuizAnswer(param *model.CheckAnswerRequest) (*mode
 	}
 
 	return response, nil
+}
+
+func (s *ContentService) GetContentDetailsForTeacher(contentID, teacherID uuid.UUID) (*model.GetContentDetailsTeacherResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	content, err := s.contentRepo.GetContent(tx, model.ContentParam{
+		ContentID: contentID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("content not found")
+		}
+		return nil, apperrors.InternalServer("failed to get content")
+	}
+
+	topic, err := s.topicRepo.GetTopic(tx, model.TopicParam{
+		TopicID: content.TopicID,
+	})
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get topic")
+	}
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, topic.CourseID, teacherID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check teaching status")
+	}
+	if !isTeaching {
+		return nil, apperrors.Forbidden("you are not teaching this course")
+	}
+
+	blocks, err := s.contentBlockRepo.GetBlocksWithDetails(tx, contentID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get blocks")
+	}
+
+	var blockResponse []model.ContentBlockTeacher
+	var quizConfig *model.QuizConfigurationDetail
+
+	for _, block := range blocks {
+		blockResp := model.ContentBlockTeacher{
+			BlockID:     block.ContentBlockID,
+			Type:        block.Type,
+			Order:       block.Sequence,
+			TextContent: &block.TextContent,
+			MediaURL:    block.MediaURL,
+			MediaType:   block.MediaType,
+		}
+
+		if block.Type == "quiz" {
+			var questionResponses []model.QuestionDetailTeacher
+			for _, q := range block.Questions {
+				var optionResponses []model.OptionDetailTeacher
+				for _, opt := range q.Options {
+					optionResponses = append(optionResponses, model.OptionDetailTeacher{
+						OptionID:   opt.OptionID,
+						OptionText: opt.OptionText,
+						IsCorrect:  *opt.IsCorrect,
+					})
+				}
+				questionResponses = append(questionResponses, model.QuestionDetailTeacher{
+					QuestionID:   q.QuestionID,
+					QuestionText: q.QuestionText,
+					QuestionType: q.QuestionType,
+					Points:       q.Points,
+					Explanation:  q.Explanation,
+					Options:      optionResponses,
+				})
+			}
+			blockResp.Questions = questionResponses
+		}
+		blockResponse = append(blockResponse, blockResp)
+	}
+
+	if content.Type == "quiz" {
+		config, err := s.quizConfigRepo.GetConfig(tx, model.ConfigParam{
+			ContentID: contentID,
+		})
+		if err == nil {
+			quizConfig = &model.QuizConfigurationDetail{
+				PassingScore: config.PassingScore,
+				TimeLimit:    config.TimeLimitMinutes,
+			}
+		}
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.GetContentDetailsTeacherResponse{
+		ContentID:   content.ContentID,
+		Title:       content.Title,
+		Description: content.Description,
+		Type:        content.Type,
+		Blocks:      blockResponse,
+		QuizConfig:  quizConfig,
+	}, nil
+
 }
 
 func getPointsFromDifficulty(difficulty string) int {
