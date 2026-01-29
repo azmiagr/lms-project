@@ -182,3 +182,20 @@ func (r *Rest) UnenrollUserFromCourse(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "success to unenroll user from course", nil)
 }
+
+func (r *Rest) AddParticipant(c *gin.Context) {
+	var param model.AddParticipantRequest
+	err := c.ShouldBindJSON(&param)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to bind input", err)
+		return
+	}
+
+	result, err := r.service.ELearningUser.AddParticipant(&param)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to add participant", result)
+}
