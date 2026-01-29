@@ -25,3 +25,21 @@ type GetElearningUserByName struct {
 type EnrollUserToCourseParam struct {
 	ElearningUserID uuid.UUID `json:"elearning_user_id" binding:"required"`
 }
+
+type AddParticipantRequest struct {
+	LeaderName string                 `json:"leader_name" binding:"required"`
+	TeamName   string                 `json:"team_name" binding:"required"`
+	School     string                 `json:"school" binding:"required"`
+	Members    []AddTeamMemberRequest `json:"members" binding:"required,min=1,max=2"`
+}
+
+type AddTeamMemberRequest struct {
+	Name string `json:"name" binding:"required"`
+}
+
+type AddParticipantResponse struct {
+	ElearningUserID uuid.UUID `json:"elearning_user_id"`
+	Username        string    `json:"username"`
+	Password        string    `json:"password"`
+	TeamName        string    `json:"team_name"`
+}
