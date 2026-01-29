@@ -24,6 +24,9 @@ type IELearningUserService interface {
 	Login(param *model.LoginRequest) (*model.AuthResponse, error)
 	GetTeamDetails(userID uuid.UUID) (*model.GetTeamDetails, error)
 	AwardExp(tx *gorm.DB, userID uuid.UUID, contentID uuid.UUID, exp int, reason string) (bool, error)
+	GetElearningUserByName(name string) ([]*model.GetElearningUserByName, error)
+	EnrollUserToCourse(teacherID, courseID uuid.UUID, param *model.EnrollUserToCourseParam) error
+	UnenrollUserFromCourse(teacherID, courseID uuid.UUID, param *model.EnrollUserToCourseParam) error
 }
 
 type ELearningUserService struct {
@@ -35,9 +38,10 @@ type ELearningUserService struct {
 	schoolRepo     repository.ISchoolRepository
 	teamRepo       repository.ITeamRepository
 	expHistoryRepo repository.IExpHistoryRepository
+	courseRepo     repository.ICourseRepository
 }
 
-func NewELearningUserService(elearningRepo repository.IELearningUserRepository, otpRepo repository.IOtpRepository, bcrypt bcrypt.Interface, jwt jwt.Interface, schoolRepo repository.ISchoolRepository, teamRepo repository.ITeamRepository, expHistoryRepo repository.IExpHistoryRepository) IELearningUserService {
+func NewELearningUserService(elearningRepo repository.IELearningUserRepository, otpRepo repository.IOtpRepository, bcrypt bcrypt.Interface, jwt jwt.Interface, schoolRepo repository.ISchoolRepository, teamRepo repository.ITeamRepository, expHistoryRepo repository.IExpHistoryRepository, courseRepo repository.ICourseRepository) IELearningUserService {
 	return &ELearningUserService{
 		db:             mariadb.Connection,
 		elearningRepo:  elearningRepo,
@@ -47,6 +51,7 @@ func NewELearningUserService(elearningRepo repository.IELearningUserRepository, 
 		schoolRepo:     schoolRepo,
 		teamRepo:       teamRepo,
 		expHistoryRepo: expHistoryRepo,
+		courseRepo:     courseRepo,
 	}
 }
 
@@ -384,4 +389,127 @@ func (s *ELearningUserService) AwardExp(tx *gorm.DB, userID uuid.UUID, contentID
 	}
 
 	return true, nil
+}
+
+func (s *ELearningUserService) GetElearningUserByName(name string) ([]*model.GetElearningUserByName, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	users, err := s.elearningRepo.GetElearningUserByName(tx, name)
+	if err != nil {
+		return nil, apperrors.NotFound("user not found")
+	}
+
+	var result []*model.GetElearningUserByName
+	for _, user := range users {
+		result = append(result, &model.GetElearningUserByName{
+			ElearningUserID: user.ElearningUserID,
+			Name:            user.FirstName + " " + user.LastName,
+		})
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return result, nil
+}
+
+func (s *ELearningUserService) EnrollUserToCourse(teacherID, courseID uuid.UUID, param *model.EnrollUserToCourseParam) error {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	course, err := s.courseRepo.GetCourse(tx, model.GetCourse{
+		CourseID: courseID,
+	})
+	if err != nil {
+		return apperrors.NotFound("course not found")
+	}
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, courseID, teacherID)
+	if err != nil {
+		return apperrors.InternalServer("failed to check if user is teaching")
+	}
+
+	if !isTeaching {
+		return apperrors.BadRequest("you are not teaching this course")
+	}
+
+	user, err := s.elearningRepo.GetELearningUser(tx, model.UserParam{
+		ElearningUserID: param.ElearningUserID,
+	})
+	if err != nil {
+		return apperrors.NotFound("user not found")
+	}
+
+	isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, courseID, param.ElearningUserID)
+	if err != nil {
+		return apperrors.InternalServer("failed to check if user is enrolled")
+	}
+
+	if isEnrolled {
+		return apperrors.BadRequest("user is already enrolled")
+	}
+
+	err = s.elearningRepo.EnrollUserToCourse(tx, user.ElearningUserID, course.CourseID)
+	if err != nil {
+		return apperrors.InternalServer("failed to enroll user to course")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return nil
+}
+
+func (s *ELearningUserService) UnenrollUserFromCourse(teacherID, courseID uuid.UUID, param *model.EnrollUserToCourseParam) error {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	course, err := s.courseRepo.GetCourse(tx, model.GetCourse{
+		CourseID: courseID,
+	})
+	if err != nil {
+		return apperrors.NotFound("course not found")
+	}
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, courseID, teacherID)
+	if err != nil {
+		return apperrors.InternalServer("failed to check if user is teaching")
+	}
+
+	if !isTeaching {
+		return apperrors.BadRequest("you are not teaching this course")
+	}
+
+	user, err := s.elearningRepo.GetELearningUser(tx, model.UserParam{
+		ElearningUserID: param.ElearningUserID,
+	})
+	if err != nil {
+		return apperrors.NotFound("user not found")
+	}
+
+	isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, courseID, param.ElearningUserID)
+	if err != nil {
+		return apperrors.InternalServer("failed to check if user is enrolled")
+	}
+
+	if !isEnrolled {
+		return apperrors.BadRequest("user is not enrolled")
+	}
+
+	err = s.elearningRepo.UnenrollUserFromCourse(tx, user.ElearningUserID, course.CourseID)
+	if err != nil {
+		return apperrors.InternalServer("failed to unenroll user from course")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return nil
 }
