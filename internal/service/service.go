@@ -19,10 +19,11 @@ type Service struct {
 	Quiz          IQuizService
 	Exam          IExamService
 	Note          INoteService
+	School        ISchoolService
 }
 
 func NewService(repo *repository.Repository, bcrypt bcrypt.Interface, jwt jwt.Interface, supabase supabase.Interface) *Service {
-	elearningUserService := NewELearningUserService(repo.ELearningUser, repo.Otp, bcrypt, jwt, repo.School, repo.Team, repo.ExpHistory, repo.Course)
+	elearningUserService := NewELearningUserService(repo.ELearningUser, repo.Otp, bcrypt, jwt, repo.School, repo.Team, repo.ExpHistory, repo.Course, repo.TeamMember)
 	return &Service{
 		User:          NewUserService(repo.User, repo.Otp, bcrypt, jwt),
 		ELearningUser: elearningUserService,
@@ -35,5 +36,6 @@ func NewService(repo *repository.Repository, bcrypt bcrypt.Interface, jwt jwt.In
 		Quiz:          NewQuizService(repo.QuizConfiguration, repo.Content, repo.Topic, repo.Course, repo.Question, repo.Option, repo.ContentBlock, repo.QuizAttempts, repo.ELearningUser, repo.QuizAnswer, elearningUserService),
 		Exam:          NewExamService(repo.Exam, repo.Course, repo.Question, repo.Option, repo.ELearningUser, repo.Topic, repo.ContentProgress, repo.Content, repo.ExamAnswer),
 		Note:          NewNoteService(repo.Note, repo.Topic, repo.Course),
+		School:        NewSchoolService(repo.School),
 	}
 }
