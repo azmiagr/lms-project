@@ -11,6 +11,7 @@ type ISchoolRepository interface {
 	CreateSchool(tx *gorm.DB, school *entity.School) error
 	GetSchoolByName(tx *gorm.DB, name string) (*entity.School, error)
 	GetSchool(tx *gorm.DB, param model.SchoolParam) (*entity.School, error)
+	SearchSchool(tx *gorm.DB, name string) ([]*entity.School, error)
 }
 
 type SchoolRepository struct {
@@ -48,4 +49,14 @@ func (r *SchoolRepository) GetSchool(tx *gorm.DB, param model.SchoolParam) (*ent
 	}
 
 	return &school, nil
+}
+
+func (r *SchoolRepository) SearchSchool(tx *gorm.DB, name string) ([]*entity.School, error) {
+	var schools []*entity.School
+	err := tx.Where("name LIKE ?", "%"+name+"%").Find(&schools).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return schools, nil
 }
