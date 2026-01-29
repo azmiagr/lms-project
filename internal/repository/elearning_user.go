@@ -15,6 +15,9 @@ type IELearningUserRepository interface {
 	UpdateELearningUser(tx *gorm.DB, user *entity.ELearningUser) error
 	GetELearningRole(tx *gorm.DB, param model.UserParam) (*entity.ELearningRole, error)
 	GetUsersByIDs(tx *gorm.DB, userIDs []uuid.UUID) ([]*entity.ELearningUser, error)
+	GetElearningUserByName(tx *gorm.DB, name string) ([]*entity.ELearningUser, error)
+	EnrollUserToCourse(tx *gorm.DB, userID, courseID uuid.UUID) error
+	UnenrollUserFromCourse(tx *gorm.DB, userID, courseID uuid.UUID) error
 }
 
 type ELearningUserRepository struct {
@@ -75,6 +78,37 @@ func (r *ELearningUserRepository) GetELearningRole(tx *gorm.DB, param model.User
 
 func (r *ELearningUserRepository) UpdateELearningUser(tx *gorm.DB, user *entity.ELearningUser) error {
 	err := tx.Save(user).Error
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (r *ELearningUserRepository) GetElearningUserByName(tx *gorm.DB, name string) ([]*entity.ELearningUser, error) {
+	var users []*entity.ELearningUser
+	err := tx.Where("first_name LIKE ? OR last_name LIKE ?", "%"+name+"%", "%"+name+"%").Find(&users).Error
+	if err != nil {
+		return nil, err
+	}
+	return users, nil
+}
+
+func (r *ELearningUserRepository) EnrollUserToCourse(tx *gorm.DB, userID, courseID uuid.UUID) error {
+	err := tx.Create(&entity.CourseEnrollment{
+		ElearningUserID: userID,
+		CourseID:        courseID,
+	}).Error
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (r *ELearningUserRepository) UnenrollUserFromCourse(tx *gorm.DB, userID, courseID uuid.UUID) error {
+	err := tx.Delete(&entity.CourseEnrollment{
+		ElearningUserID: userID,
+		CourseID:        courseID,
+	}).Error
 	if err != nil {
 		return err
 	}

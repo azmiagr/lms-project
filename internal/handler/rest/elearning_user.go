@@ -107,3 +107,78 @@ func (r *Rest) GetTeamDetails(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "success to get team details", result)
 }
+
+func (r *Rest) GetElearningUserByName(c *gin.Context) {
+	name := c.Query("name")
+	result, err := r.service.ELearningUser.GetElearningUserByName(name)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to get elearning user by name", result)
+}
+
+func (r *Rest) EnrollUserToCourse(c *gin.Context) {
+	var userID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			userID = u.ElearningUserID
+		}
+	}
+
+	courseIDStr := c.Param("courseID")
+	courseID, err := uuid.Parse(courseIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to parse course id", err)
+		return
+	}
+
+	var param model.EnrollUserToCourseParam
+	err = c.ShouldBindJSON(&param)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to bind input", err)
+		return
+	}
+
+	err = r.service.ELearningUser.EnrollUserToCourse(userID, courseID, &param)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to enroll user to course", nil)
+}
+
+func (r *Rest) UnenrollUserFromCourse(c *gin.Context) {
+	var userID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			userID = u.ElearningUserID
+		}
+	}
+
+	courseIDStr := c.Param("courseID")
+	courseID, err := uuid.Parse(courseIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to parse course id", err)
+		return
+	}
+
+	var param model.EnrollUserToCourseParam
+	err = c.ShouldBindJSON(&param)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to bind input", err)
+		return
+	}
+
+	err = r.service.ELearningUser.UnenrollUserFromCourse(userID, courseID, &param)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to unenroll user from course", nil)
+}
