@@ -226,6 +226,7 @@ type ExamAttemptSummary struct {
 	PassingScore float64    `json:"passing_score"`
 	Status       string     `json:"status"`
 	StartedAt    time.Time  `json:"started_at"`
+	EndedAt      *time.Time `json:"ended_at"`
 	SubmittedAt  *time.Time `json:"submitted_at"`
 }
 
