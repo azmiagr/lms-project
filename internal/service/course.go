@@ -144,7 +144,7 @@ func (s *CourseService) BrowseCourses(userID uuid.UUID, param *model.BrowseCours
 			progress, err := s.courseRepo.GetCourseProgress(tx, course.CourseID, userID)
 			if err == nil {
 				progressPercentage = &progress
-				*progressPercentage = math.Round(*progressPercentage*100) / 100
+				*progressPercentage = math.Round(*progressPercentage)
 			}
 		}
 
@@ -267,7 +267,7 @@ func (s *CourseService) GetMyEnrolledCourses(userID uuid.UUID) (*model.MyEnrolle
 		if err != nil {
 			progressPercentage = 0
 		} else {
-			progressPercentage = math.Round(progressPercentage*100) / 100
+			progressPercentage = math.Round(progressPercentage)
 		}
 
 		isCompleted := progressPercentage >= 100
@@ -421,7 +421,7 @@ func (s *CourseService) GetCourseDetails(userID, courseID uuid.UUID) (*model.Cou
 	percentage := 0.0
 	if totalExp > 0 {
 		percentage = float64(currentExp) / float64(totalExp) * 100
-		percentage = math.Round(percentage*100) / 100
+		percentage = math.Round(percentage)
 	}
 
 	var teachersInfos []model.UserInfo
