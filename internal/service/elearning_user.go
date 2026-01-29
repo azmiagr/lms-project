@@ -1,11 +1,14 @@
 package service
 
 import (
+	"fmt"
 	"log"
+	"strings"
 	"stuudi/entity"
 	"stuudi/internal/repository"
 	"stuudi/model"
 	"stuudi/pkg/bcrypt"
+	"stuudi/pkg/constant"
 	"stuudi/pkg/database/mariadb"
 	apperrors "stuudi/pkg/errors"
 	"stuudi/pkg/jwt"
@@ -27,6 +30,7 @@ type IELearningUserService interface {
 	GetElearningUserByName(name string) ([]*model.GetElearningUserByName, error)
 	EnrollUserToCourse(teacherID, courseID uuid.UUID, param *model.EnrollUserToCourseParam) error
 	UnenrollUserFromCourse(teacherID, courseID uuid.UUID, param *model.EnrollUserToCourseParam) error
+	AddParticipant(param *model.AddParticipantRequest) (*model.AddParticipantResponse, error)
 }
 
 type ELearningUserService struct {
@@ -39,9 +43,10 @@ type ELearningUserService struct {
 	teamRepo       repository.ITeamRepository
 	expHistoryRepo repository.IExpHistoryRepository
 	courseRepo     repository.ICourseRepository
+	teamMemberRepo repository.ITeamMemberRepository
 }
 
-func NewELearningUserService(elearningRepo repository.IELearningUserRepository, otpRepo repository.IOtpRepository, bcrypt bcrypt.Interface, jwt jwt.Interface, schoolRepo repository.ISchoolRepository, teamRepo repository.ITeamRepository, expHistoryRepo repository.IExpHistoryRepository, courseRepo repository.ICourseRepository) IELearningUserService {
+func NewELearningUserService(elearningRepo repository.IELearningUserRepository, otpRepo repository.IOtpRepository, bcrypt bcrypt.Interface, jwt jwt.Interface, schoolRepo repository.ISchoolRepository, teamRepo repository.ITeamRepository, expHistoryRepo repository.IExpHistoryRepository, courseRepo repository.ICourseRepository, teamMemberRepo repository.ITeamMemberRepository) IELearningUserService {
 	return &ELearningUserService{
 		db:             mariadb.Connection,
 		elearningRepo:  elearningRepo,
@@ -52,6 +57,7 @@ func NewELearningUserService(elearningRepo repository.IELearningUserRepository, 
 		teamRepo:       teamRepo,
 		expHistoryRepo: expHistoryRepo,
 		courseRepo:     courseRepo,
+		teamMemberRepo: teamMemberRepo,
 	}
 }
 
@@ -82,7 +88,7 @@ func (s *ELearningUserService) RegisterElearningSendOTP(param *model.SendOTPRequ
 		newElearningUser := &entity.ELearningUser{
 			ElearningUserID: uuid.New(),
 			RoleID:          role.RoleID,
-			Email:           param.Email,
+			Email:           &param.Email,
 			SchoolID:        nil,
 			CityID:          nil,
 			Password:        "",
@@ -512,4 +518,129 @@ func (s *ELearningUserService) UnenrollUserFromCourse(teacherID, courseID uuid.U
 	}
 
 	return nil
+}
+
+func (s *ELearningUserService) AddParticipant(param *model.AddParticipantRequest) (*model.AddParticipantResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	var schoolID uuid.UUID
+	existingSchool, err := s.schoolRepo.GetSchoolByName(tx, param.School)
+	if err == nil {
+		schoolID = existingSchool.SchoolID
+	} else {
+		newSchool := &entity.School{
+			SchoolID: uuid.New(),
+			Name:     param.School,
+		}
+		err = s.schoolRepo.CreateSchool(tx, newSchool)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to create school")
+		}
+		schoolID = newSchool.SchoolID
+	}
+
+	password := generatePassword(param.LeaderName, param.TeamName)
+	password = strings.ToLower(password)
+
+	hashedPassword, err := s.bcrypt.GenerateFromPassword(password)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to generate password")
+	}
+
+	nameParts := strings.Fields(param.LeaderName)
+	firstName := ""
+	lastName := ""
+	if len(nameParts) > 0 {
+		firstName = nameParts[0]
+	}
+	if len(nameParts) > 1 {
+		lastName = strings.Join(nameParts[1:], " ")
+	}
+
+	sequence, err := s.elearningRepo.GetNextUserSequence(tx)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get next user sequence")
+	}
+
+	username := fmt.Sprintf("STU%04d", sequence)
+
+	user := &entity.ELearningUser{
+		ElearningUserID: uuid.New(),
+		RoleID:          constant.RoleStudent,
+		Email:           nil,
+		SchoolID:        &schoolID,
+		CityID:          nil,
+		Username:        username,
+		FirstName:       firstName,
+		LastName:        lastName,
+		Password:        hashedPassword,
+		Status:          "active",
+	}
+
+	err = s.elearningRepo.CreateELearningUser(tx, user)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to create user")
+	}
+
+	team := &entity.Team{
+		TeamID:          uuid.New(),
+		ElearningUserID: user.ElearningUserID,
+		Name:            param.TeamName,
+	}
+
+	err = s.teamRepo.CreateTeam(tx, team)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to create team")
+	}
+
+	for _, teamMember := range param.Members {
+		member := &entity.TeamMember{
+			TeamMemberID: uuid.New(),
+			TeamID:       team.TeamID,
+			Name:         teamMember.Name,
+		}
+
+		err = s.teamMemberRepo.CreateTeamMember(tx, member)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to create team member")
+		}
+
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+	return &model.AddParticipantResponse{
+		ElearningUserID: user.ElearningUserID,
+		Username:        username,
+		Password:        password,
+		TeamName:        team.Name,
+	}, nil
+}
+
+func generatePassword(leaderName, teamName string) string {
+	getFirstTwo := func(s string) string {
+		if len(s) >= 2 {
+			return s[:2]
+		}
+		return s
+	}
+	getLastTwo := func(s string) string {
+		if len(s) >= 2 {
+			return s[len(s)-2:]
+		}
+		return s
+	}
+
+	leaderName = strings.TrimSpace(leaderName)
+	teamName = strings.TrimSpace(teamName)
+
+	p1 := getFirstTwo(leaderName)
+	p2 := getFirstTwo(teamName)
+	p3 := getLastTwo(leaderName)
+	p4 := getLastTwo(teamName)
+
+	return fmt.Sprintf("%s%s%s%s", p1, p2, p3, p4)
 }
