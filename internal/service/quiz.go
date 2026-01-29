@@ -28,6 +28,7 @@ type IQuizService interface {
 	SubmitAnswer(studentID, attemptID uuid.UUID, param *model.SubmitAnswerRequest) (*model.SubmitAnswerResponse, error)
 	SubmitQuiz(studentID, attemptID uuid.UUID) (*model.SubmitQuizResponse, error)
 	ViewQuizResult(studentID, attemptID uuid.UUID) (*model.ViewQuizResultResponse, error)
+	ResumeQuiz(studentID, contentID uuid.UUID) (*model.ResumeQuizResponse, error)
 }
 
 type QuizService struct {
@@ -60,6 +61,90 @@ func NewQuizService(quizConfigRepo repository.IQuizConfigurationRepository, cont
 		quizAnswerRepo:       quizAnswerRepo,
 		elearningUserService: elearningUserService,
 	}
+}
+
+func (s *QuizService) ResumeQuiz(studentID, contentID uuid.UUID) (*model.ResumeQuizResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	content, err := s.contentRepo.GetContent(tx, model.ContentParam{
+		ContentID: contentID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("content not found")
+		}
+		return nil, apperrors.InternalServer("failed to get content")
+	}
+
+	if content.Type != "quiz" {
+		return nil, apperrors.BadRequest("content type is not quiz")
+	}
+
+	attempt, err := s.quizAttemptsRepo.GetActiveAttempt(tx, contentID, studentID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get quiz attempt")
+	}
+	if attempt == nil {
+		return nil, apperrors.NotFound("no active quiz attempt found")
+	}
+
+	questions, err := s.questionRepo.GetQuestionByContentID(tx, contentID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get questions")
+	}
+
+	answers, err := s.quizAnswerRepo.GetAnswersByAttemptID(tx, attempt.AttemptID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get saved answers")
+	}
+
+	var quizAnswers []model.QuizAnswerDetail
+	for _, ans := range answers {
+		var selectedOptionIDs []uuid.UUID
+		var matchingPairs []model.MatchingPairRequest
+
+		if ans.SelectedOptions != nil && *ans.SelectedOptions != "" {
+			if err := json.Unmarshal([]byte(*ans.SelectedOptions), &selectedOptionIDs); err != nil {
+				if err := json.Unmarshal([]byte(*ans.SelectedOptions), &matchingPairs); err != nil {
+				}
+			}
+		}
+
+		quizAnswers = append(quizAnswers, model.QuizAnswerDetail{
+			QuestionID:        ans.QuestionID,
+			SelectedOptionID:  ans.SelectedOptionID,
+			SelectedOptionIDs: selectedOptionIDs,
+			MatchingPairs:     matchingPairs,
+		})
+	}
+
+	var quizQuestions []model.QuizQuestionDetail
+	for _, q := range questions {
+		var options []model.OptionDetail
+		for _, opt := range q.Options {
+			options = append(options, model.OptionDetail{
+				OptionID:   opt.OptionID,
+				OptionText: opt.OptionText,
+				Sequence:   opt.Sequence,
+			})
+		}
+		quizQuestions = append(quizQuestions, model.QuizQuestionDetail{
+			QuestionID:   q.QuestionID,
+			QuestionText: q.QuestionText,
+			QuestionType: q.QuestionType,
+			Points:       q.Points,
+			Sequence:     q.Sequence,
+			Options:      options,
+		})
+	}
+
+	return &model.ResumeQuizResponse{
+		AttemptID: attempt.AttemptID,
+		ContentID: contentID,
+		Questions: quizQuestions,
+		Answers:   quizAnswers,
+	}, nil
 }
 
 func (s *QuizService) ConfigureQuiz(teacherID, contentID uuid.UUID, param *model.ConfigureQuizRequest) (*model.QuizConfigurationResponse, error) {
