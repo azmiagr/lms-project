@@ -20,6 +20,7 @@ type IELearningUserRepository interface {
 	EnrollUserToCourse(tx *gorm.DB, userID, courseID uuid.UUID) error
 	UnenrollUserFromCourse(tx *gorm.DB, userID, courseID uuid.UUID) error
 	GetNextUserSequence(tx *gorm.DB) (int, error)
+	GetByUsernameOrEmail(tx *gorm.DB, identifier string) (*entity.ELearningUser, error)
 }
 
 type ELearningUserRepository struct {
@@ -123,4 +124,16 @@ func (r *ELearningUserRepository) GetNextUserSequence(tx *gorm.DB) (int, error) 
 		Where("role_id = ?", constant.RoleStudent).
 		Count(&count).Error
 	return int(count) + 1, err
+}
+
+func (r *ELearningUserRepository) GetByUsernameOrEmail(tx *gorm.DB, identifier string) (*entity.ELearningUser, error) {
+	var user entity.ELearningUser
+	err := tx.Where("LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)", identifier, identifier).
+		First(&user).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &user, nil
 }
