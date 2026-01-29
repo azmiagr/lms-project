@@ -265,3 +265,38 @@ type QuizAnswerDetail struct {
 	SelectedOptionIDs []uuid.UUID           `json:"selected_option_ids,omitempty"`
 	MatchingPairs     []MatchingPairRequest `json:"matching_pairs,omitempty"`
 }
+
+type GetContentDetailsTeacherResponse struct {
+	ContentID   uuid.UUID                `json:"content_id"`
+	Title       string                   `json:"title"`
+	Description string                   `json:"description"`
+	Type        string                   `json:"type"`
+	Blocks      []ContentBlockTeacher    `json:"blocks"`
+	QuizConfig  *QuizConfigurationDetail `json:"quiz_config,omitempty"`
+}
+type ContentBlockTeacher struct {
+	BlockID     uuid.UUID               `json:"block_id"`
+	Type        string                  `json:"type"`
+	Order       int                     `json:"order"`
+	TextContent *string                 `json:"text_content,omitempty"`
+	MediaURL    *string                 `json:"media_url,omitempty"`
+	MediaType   *string                 `json:"media_type,omitempty"`
+	Questions   []QuestionDetailTeacher `json:"questions,omitempty"`
+}
+type QuestionDetailTeacher struct {
+	QuestionID   uuid.UUID             `json:"question_id"`
+	QuestionText string                `json:"question_text"`
+	QuestionType string                `json:"question_type"`
+	Points       int                   `json:"points"`
+	Explanation  *string               `json:"explanation,omitempty"`
+	Options      []OptionDetailTeacher `json:"options"`
+}
+type OptionDetailTeacher struct {
+	OptionID   uuid.UUID `json:"option_id"`
+	OptionText string    `json:"option_text"`
+	IsCorrect  bool      `json:"is_correct"`
+}
+type QuizConfigurationDetail struct {
+	PassingScore float64 `json:"passing_score"`
+	TimeLimit    *int    `json:"time_limit,omitempty"`
+}
