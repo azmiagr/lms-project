@@ -1,7 +1,9 @@
 package service
 
 import (
+	"encoding/csv"
 	"fmt"
+	"io"
 	"log"
 	"strings"
 	"stuudi/entity"
@@ -31,6 +33,7 @@ type IELearningUserService interface {
 	EnrollUserToCourse(teacherID, courseID uuid.UUID, param *model.EnrollUserToCourseParam) error
 	UnenrollUserFromCourse(teacherID, courseID uuid.UUID, param *model.EnrollUserToCourseParam) error
 	AddParticipant(param *model.AddParticipantRequest) (*model.AddParticipantResponse, error)
+	AddParticipantsBulk(file io.Reader) ([]*model.AddParticipantResponse, error)
 }
 
 type ELearningUserService struct {
@@ -618,6 +621,95 @@ func (s *ELearningUserService) AddParticipant(param *model.AddParticipantRequest
 		Password:        password,
 		TeamName:        team.Name,
 	}, nil
+}
+
+func (s *ELearningUserService) AddParticipantsBulk(file io.Reader) ([]*model.AddParticipantResponse, error) {
+	participants, err := s.parseCSV(file)
+	if err != nil {
+		return nil, apperrors.BadRequest("failed to parse CSV: " + err.Error())
+	}
+
+	if len(participants) == 0 {
+		return nil, apperrors.BadRequest("no participants found in CSV")
+	}
+
+	var results []*model.AddParticipantResponse
+	var errors []string
+
+	for i, param := range participants {
+		result, err := s.AddParticipant(param)
+		if err != nil {
+			errMsg := fmt.Sprintf("Row %d (%s): %v", i+2, param.LeaderName, err)
+			errors = append(errors, errMsg)
+			log.Printf("Failed to add participant: %s", errMsg)
+			continue
+		}
+		results = append(results, result)
+	}
+
+	if len(results) == 0 {
+		return nil, apperrors.BadRequest("no participants added successfully")
+	}
+
+	return results, nil
+}
+
+func (s *ELearningUserService) parseCSV(file io.Reader) ([]*model.AddParticipantRequest, error) {
+	reader := csv.NewReader(file)
+
+	header, err := reader.Read()
+	if err != nil {
+		return nil, err
+	}
+
+	if len(header) == 1 && strings.Contains(header[0], ";") {
+		if seeker, ok := file.(io.ReadSeeker); ok {
+			seeker.Seek(0, 0)
+			reader = csv.NewReader(file)
+			reader.Comma = ';'
+			header, _ = reader.Read()
+		}
+	}
+
+	expectedHeader := []string{"Asal Sekolah", "Nama Tim", "Nama Ketua", "Nama Anggota 1", "Nama Anggota 2"}
+	if len(header) != 5 {
+		return nil, fmt.Errorf("invalid CSV format: expected 5 columns, got %d", len(header))
+	}
+
+	for i, col := range expectedHeader {
+		if strings.TrimSpace(header[i]) != col {
+			return nil, fmt.Errorf("invalid header at column %d: expected '%s', got '%s'", i+1, col, header[i])
+		}
+	}
+
+	var participants []*model.AddParticipantRequest
+	for {
+		record, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		if len(record) < 5 {
+			continue
+		}
+
+		participant := &model.AddParticipantRequest{
+			School:     strings.TrimSpace(record[0]),
+			TeamName:   strings.TrimSpace(record[1]),
+			LeaderName: strings.TrimSpace(record[2]),
+			Members: []model.AddTeamMemberRequest{
+				{Name: strings.TrimSpace(record[3])},
+				{Name: strings.TrimSpace(record[4])},
+			},
+		}
+		participants = append(participants, participant)
+	}
+
+	return participants, nil
 }
 
 func generatePassword(leaderName, teamName string) string {
