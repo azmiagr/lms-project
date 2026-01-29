@@ -11,10 +11,11 @@ type ELearningUser struct {
 	RoleID          uuid.UUID  `json:"role_id" gorm:"type:varchar(36);not null"`
 	SchoolID        *uuid.UUID `json:"school_id" gorm:"type:varchar(36);"`
 	CityID          *uuid.UUID `json:"city_id" gorm:"type:varchar(36);"`
+	Username        string     `json:"username" gorm:"type:varchar(100);unique"`
 	FirstName       string     `json:"first_name" gorm:"type:varchar(100);not null"`
-	LastName        string     `json:"last_name" gorm:"type:varchar(100);not null"`
-	Email           string     `json:"email" gorm:"type:varchar(100);unique"`
-	NIS             string     `json:"nis" gorm:"type:varchar(50);not null"`
+	LastName        string     `json:"last_name" gorm:"type:varchar(100);"`
+	Email           *string    `json:"email" gorm:"type:varchar(100);unique"`
+	NIS             string     `json:"nis" gorm:"type:varchar(50);"`
 	Password        string     `json:"password" gorm:"type:varchar(80);not null"`
 	Status          string     `json:"status" gorm:"type:enum('active','inactive');default:'inactive'"`
 	TotalExp        int        `json:"total_exp" gorm:"type:int;default:0"`
