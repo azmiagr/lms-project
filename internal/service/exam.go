@@ -30,6 +30,8 @@ type IExamService interface {
 	RecordTabSwitch(studentID, attemptID uuid.UUID, param *model.RecordTabSwitchRequest) (*model.RecordTabSwitchResponse, error)
 	GetExamDashboard(examID uuid.UUID) (*model.AdminExamDashboardResponse, error)
 	GetUpcomingExam() (*model.UpcomingExamResponse, error)
+	GetCourseExam(teacherID, courseID uuid.UUID) ([]*model.GetCourseExamResponse, error)
+	GetExamDetailsForTeacher(teacherID, examID uuid.UUID) (*model.GetExamDetailsTeacherResponse, error)
 }
 
 type ExamService struct {
@@ -100,16 +102,20 @@ func (s *ExamService) CreateExam(teacherID, courseID uuid.UUID, param *model.Cre
 	}
 
 	exam := &entity.Exam{
-		ExamID:       uuid.New(),
-		CourseID:     courseID,
-		Title:        param.Title,
-		Description:  *param.Description,
-		ExamCode:     examCode,
-		Duration:     param.Duration,
-		PassingScore: param.PassingScore,
-		StartTime:    param.StartTime,
-		EndTime:      param.EndTime,
-		MaxAttempts:  maxAttempts,
+		ExamID:               uuid.New(),
+		CourseID:             courseID,
+		Title:                param.Title,
+		Description:          *param.Description,
+		ExamCode:             examCode,
+		Duration:             param.Duration,
+		PassingScore:         param.PassingScore,
+		StartTime:            param.StartTime,
+		EndTime:              param.EndTime,
+		MaxAttempts:          maxAttempts,
+		TotalQuestionsInBank: 0,
+		QuestionsToShow:      param.QuestionsToShow,
+		IsRandomOrder:        param.IsRandomOrder,
+		IsRandomSelection:    param.IsRandomSelection,
 	}
 
 	err = s.examRepo.CreateExam(tx, exam)
@@ -123,18 +129,22 @@ func (s *ExamService) CreateExam(teacherID, courseID uuid.UUID, param *model.Cre
 	}
 
 	return &model.ExamResponse{
-		ExamID:       exam.ExamID,
-		CourseID:     exam.CourseID,
-		Title:        exam.Title,
-		Description:  &exam.Description,
-		ExamCode:     exam.ExamCode,
-		Duration:     exam.Duration,
-		PassingScore: float64(exam.PassingScore),
-		StartTime:    exam.StartTime,
-		EndTime:      exam.EndTime,
-		MaxAttempts:  exam.MaxAttempts,
-		CreatedAt:    exam.CreatedAt,
-		UpdatedAt:    exam.UpdatedAt,
+		ExamID:               exam.ExamID,
+		CourseID:             exam.CourseID,
+		Title:                exam.Title,
+		Description:          &exam.Description,
+		ExamCode:             exam.ExamCode,
+		Duration:             exam.Duration,
+		PassingScore:         float64(exam.PassingScore),
+		StartTime:            exam.StartTime,
+		EndTime:              exam.EndTime,
+		MaxAttempts:          exam.MaxAttempts,
+		TotalQuestionsInBank: exam.TotalQuestionsInBank,
+		QuestionsToShow:      exam.QuestionsToShow,
+		IsRandomOrder:        exam.IsRandomOrder,
+		IsRandomSelection:    exam.IsRandomSelection,
+		CreatedAt:            exam.CreatedAt,
+		UpdatedAt:            exam.UpdatedAt,
 	}, nil
 }
 
@@ -192,6 +202,12 @@ func (s *ExamService) AddQuestionToExam(teacherID, examID uuid.UUID, param *mode
 		return nil, apperrors.InternalServer("failed to create question")
 	}
 
+	exam.TotalQuestionsInBank++
+	err = s.examRepo.UpdateExam(tx, exam)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to update exam")
+	}
+
 	if param.QuestionType == "matching" {
 		return s.createMatchingQuestion(tx, question, param)
 	} else {
@@ -243,6 +259,15 @@ func (s *ExamService) UpdateExam(teacherID, examID uuid.UUID, param *model.Updat
 	if param.MaxAttempts != nil {
 		exam.MaxAttempts = *param.MaxAttempts
 	}
+	if param.QuestionsToShow != nil {
+		exam.QuestionsToShow = *param.QuestionsToShow
+	}
+	if param.IsRandomOrder != nil {
+		exam.IsRandomOrder = *param.IsRandomOrder
+	}
+	if param.IsRandomSelection != nil {
+		exam.IsRandomSelection = *param.IsRandomSelection
+	}
 
 	if exam.StartTime != nil && exam.EndTime != nil {
 		if exam.EndTime.Before(*exam.StartTime) {
@@ -261,18 +286,22 @@ func (s *ExamService) UpdateExam(teacherID, examID uuid.UUID, param *model.Updat
 	}
 
 	return &model.ExamResponse{
-		ExamID:       exam.ExamID,
-		CourseID:     exam.CourseID,
-		Title:        exam.Title,
-		Description:  &exam.Description,
-		ExamCode:     exam.ExamCode,
-		Duration:     exam.Duration,
-		PassingScore: exam.PassingScore,
-		StartTime:    exam.StartTime,
-		EndTime:      exam.EndTime,
-		MaxAttempts:  exam.MaxAttempts,
-		CreatedAt:    exam.CreatedAt,
-		UpdatedAt:    exam.UpdatedAt,
+		ExamID:               exam.ExamID,
+		CourseID:             exam.CourseID,
+		Title:                exam.Title,
+		Description:          &exam.Description,
+		ExamCode:             exam.ExamCode,
+		Duration:             exam.Duration,
+		PassingScore:         exam.PassingScore,
+		StartTime:            exam.StartTime,
+		EndTime:              exam.EndTime,
+		MaxAttempts:          exam.MaxAttempts,
+		TotalQuestionsInBank: exam.TotalQuestionsInBank,
+		QuestionsToShow:      exam.QuestionsToShow,
+		IsRandomOrder:        exam.IsRandomOrder,
+		IsRandomSelection:    exam.IsRandomSelection,
+		CreatedAt:            exam.CreatedAt,
+		UpdatedAt:            exam.UpdatedAt,
 	}, nil
 }
 
@@ -556,6 +585,8 @@ func (s *ExamService) StartExamAttempt(studentID, examID uuid.UUID) (*model.Star
 		return nil, apperrors.BadRequest("exam has no questions")
 	}
 
+	selectedQuestions := s.selectExamQuestions(questions, exam)
+
 	attemptID := uuid.New()
 	startedAt := time.Now()
 
@@ -579,7 +610,7 @@ func (s *ExamService) StartExamAttempt(studentID, examID uuid.UUID) (*model.Star
 	}
 
 	questionViews := make([]model.ExamQuestionView, 0)
-	for i, q := range questions {
+	for i, q := range selectedQuestions {
 		optionViews := make([]model.ExamOptionView, 0)
 		for _, opt := range q.Options {
 			optionViews = append(optionViews, model.ExamOptionView{
@@ -1248,6 +1279,141 @@ func (s *ExamService) GetUpcomingExam() (*model.UpcomingExamResponse, error) {
 	}, nil
 }
 
+func (s *ExamService) GetCourseExam(teacherID, courseID uuid.UUID) ([]*model.GetCourseExamResponse, error) {
+	var responses []*model.GetCourseExamResponse
+
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	course, err := s.courseRepo.GetCourse(tx, model.GetCourse{
+		CourseID: courseID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("course not found")
+		}
+		return nil, apperrors.InternalServer("failed to get course")
+	}
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, course.CourseID, teacherID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check if teacher is teaching course")
+	}
+
+	if !isTeaching {
+		return nil, apperrors.Forbidden("teacher is not teaching course")
+	}
+
+	exams, err := s.examRepo.GetCourseExam(tx, courseID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get course exam")
+	}
+
+	for _, exam := range exams {
+		var description *string
+		if exam.Description != "" {
+			description = &exam.Description
+		}
+
+		responses = append(responses, &model.GetCourseExamResponse{
+			ExamID:      exam.ExamID,
+			ExamName:    exam.Title,
+			Description: description,
+		})
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return responses, nil
+}
+
+func (s *ExamService) GetExamDetailsForTeacher(teacherID, examID uuid.UUID) (*model.GetExamDetailsTeacherResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamID: examID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("exam not found")
+		}
+		return nil, apperrors.InternalServer("failed to get exam")
+	}
+
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, exam.CourseID, teacherID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to check if teacher is teaching course")
+	}
+
+	if !isTeaching {
+		return nil, apperrors.Forbidden("teacher is not teaching course")
+	}
+
+	questions, err := s.questionRepo.GetQuestionByExamID(tx, exam.ExamID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get questions")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	questionDetails := make([]model.ExamQuestionDetailForTeacher, 0)
+	for _, q := range questions {
+		options := make([]model.ExamOptionDetailTeacher, 0)
+
+		for _, opt := range q.Options {
+			optionDetail := model.ExamOptionDetailTeacher{
+				OptionID:   opt.OptionID,
+				OptionText: opt.OptionText,
+				Sequence:   opt.Sequence,
+			}
+			if q.QuestionType == "matching" {
+				optionDetail.Side = opt.Side
+				optionDetail.MatchingPair = opt.MatchingPair
+			} else {
+				optionDetail.IsCorrect = opt.IsCorrect
+			}
+			options = append(options, optionDetail)
+		}
+		questionDetails = append(questionDetails, model.ExamQuestionDetailForTeacher{
+			QuestionID:   q.QuestionID,
+			QuestionText: q.QuestionText,
+			QuestionType: q.QuestionType,
+			Difficulty:   q.Difficulty,
+			Points:       q.Points,
+			Sequence:     q.Sequence,
+			Explanation:  q.Explanation,
+			Options:      options,
+		})
+	}
+
+	return &model.GetExamDetailsTeacherResponse{
+		ExamID:               exam.ExamID,
+		CourseID:             exam.CourseID,
+		Title:                exam.Title,
+		Description:          &exam.Description,
+		ExamCode:             exam.ExamCode,
+		Duration:             exam.Duration,
+		PassingScore:         exam.PassingScore,
+		StartTime:            exam.StartTime,
+		EndTime:              exam.EndTime,
+		MaxAttempts:          exam.MaxAttempts,
+		TotalQuestionsInBank: exam.TotalQuestionsInBank,
+		QuestionsToShow:      exam.QuestionsToShow,
+		IsRandomOrder:        exam.IsRandomOrder,
+		IsRandomSelection:    exam.IsRandomSelection,
+		CreatedAt:            exam.CreatedAt,
+		UpdatedAt:            exam.UpdatedAt,
+		Questions:            questionDetails,
+	}, nil
+}
+
 func (s *ExamService) getCorrectAnswer(question *entity.Question) []uuid.UUID {
 	correctAnswer := make([]uuid.UUID, 0)
 
@@ -1545,6 +1711,34 @@ func calculatePoints(difficulty string) int {
 	default:
 		return 1
 	}
+}
+
+func (s *ExamService) selectExamQuestions(allQuestions []*entity.Question, exam *entity.Exam) []*entity.Question {
+	questionsToShow := exam.QuestionsToShow
+	if questionsToShow == 0 || questionsToShow > len(allQuestions) {
+		questionsToShow = len(allQuestions)
+	}
+
+	var selectedQuestions []*entity.Question
+
+	if exam.IsRandomSelection {
+		shuffled := make([]*entity.Question, len(allQuestions))
+		copy(shuffled, allQuestions)
+		rand.Shuffle(len(shuffled), func(i, j int) {
+			shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+		})
+		selectedQuestions = shuffled[:questionsToShow]
+	} else {
+		selectedQuestions = allQuestions[:questionsToShow]
+	}
+
+	if exam.IsRandomOrder && !exam.IsRandomSelection {
+		rand.Shuffle(len(selectedQuestions), func(i, j int) {
+			selectedQuestions[i], selectedQuestions[j] = selectedQuestions[j], selectedQuestions[i]
+		})
+	}
+
+	return selectedQuestions
 }
 
 func (s *ExamService) generateExamCode(tx *gorm.DB) (string, error) {

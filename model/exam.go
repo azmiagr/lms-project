@@ -7,43 +7,60 @@ import (
 )
 
 type CreateExamRequest struct {
-	Title        string     `json:"title" binding:"required,min=3,max=255"`
-	Description  *string    `json:"description"`
-	Duration     int        `json:"duration" binding:"required,min=1"`
-	PassingScore float64    `json:"passing_score" binding:"required,min=0,max=100"`
-	StartTime    *time.Time `json:"start_time"`
-	EndTime      *time.Time `json:"end_time"`
-	MaxAttempts  *int       `json:"max_attempts" binding:"omitempty,min=1"`
+	Title             string     `json:"title" binding:"required,min=3,max=255"`
+	Description       *string    `json:"description"`
+	Duration          int        `json:"duration" binding:"required,min=1"`
+	PassingScore      float64    `json:"passing_score" binding:"required,min=0,max=100"`
+	StartTime         *time.Time `json:"start_time"`
+	EndTime           *time.Time `json:"end_time"`
+	MaxAttempts       *int       `json:"max_attempts" binding:"omitempty,min=1"`
+	QuestionsToShow   int        `json:"questions_to_show" binding:"required"`
+	IsRandomOrder     bool       `json:"is_random_order"`
+	IsRandomSelection bool       `json:"is_random_selection"`
 }
 
 type ExamResponse struct {
-	ExamID       uuid.UUID  `json:"exam_id"`
-	CourseID     uuid.UUID  `json:"course_id"`
-	Title        string     `json:"title"`
-	Description  *string    `json:"description"`
-	ExamCode     string     `json:"exam_code"`
-	Duration     int        `json:"duration"`
-	PassingScore float64    `json:"passing_score"`
-	StartTime    *time.Time `json:"start_time"`
-	EndTime      *time.Time `json:"end_time"`
-	MaxAttempts  int        `json:"max_attempts"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	ExamID               uuid.UUID  `json:"exam_id"`
+	CourseID             uuid.UUID  `json:"course_id"`
+	Title                string     `json:"title"`
+	Description          *string    `json:"description"`
+	ExamCode             string     `json:"exam_code"`
+	Duration             int        `json:"duration"`
+	PassingScore         float64    `json:"passing_score"`
+	StartTime            *time.Time `json:"start_time"`
+	EndTime              *time.Time `json:"end_time"`
+	MaxAttempts          int        `json:"max_attempts"`
+	TotalQuestionsInBank int        `json:"total_questions_in_bank"`
+	QuestionsToShow      int        `json:"questions_to_show"`
+	IsRandomOrder        bool       `json:"is_random_order"`
+	IsRandomSelection    bool       `json:"is_random_selection"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
 }
 
 type ExamParam struct {
+	CourseID uuid.UUID `json:"-"`
 	ExamID   uuid.UUID `json:"-"`
 	ExamCode string    `json:"-"`
 }
 
+type GetCourseExamResponse struct {
+	ExamID      uuid.UUID `json:"exam_id"`
+	ExamName    string    `json:"exam_name"`
+	Description *string   `json:"description"`
+}
+
 type UpdateExamRequest struct {
-	Title        *string    `json:"title" binding:"omitempty,min=3,max=255"`
-	Description  *string    `json:"description"`
-	Duration     *int       `json:"duration" binding:"omitempty,min=1"`
-	PassingScore *float64   `json:"passing_score" binding:"omitempty,min=0,max=100"`
-	StartTime    *time.Time `json:"start_time"`
-	EndTime      *time.Time `json:"end_time"`
-	MaxAttempts  *int       `json:"max_attempts" binding:"omitempty,min=1"`
+	Title             *string    `json:"title" binding:"omitempty,min=3,max=255"`
+	Description       *string    `json:"description"`
+	Duration          *int       `json:"duration" binding:"omitempty,min=1"`
+	PassingScore      *float64   `json:"passing_score" binding:"omitempty,min=0,max=100"`
+	StartTime         *time.Time `json:"start_time"`
+	EndTime           *time.Time `json:"end_time"`
+	MaxAttempts       *int       `json:"max_attempts" binding:"omitempty,min=1"`
+	QuestionsToShow   *int       `json:"questions_to_show"`
+	IsRandomOrder     *bool      `json:"is_random_order"`
+	IsRandomSelection *bool      `json:"is_random_selection"`
 }
 
 type ViewExamResultsResponse struct {
@@ -269,4 +286,42 @@ type LeaderboardItem struct {
 type UpcomingExamResponse struct {
 	Title   string    `json:"title"`
 	StartAt time.Time `json:"start_at"`
+}
+
+type GetExamDetailsTeacherResponse struct {
+	ExamID               uuid.UUID                      `json:"exam_id"`
+	CourseID             uuid.UUID                      `json:"course_id"`
+	Title                string                         `json:"title"`
+	Description          *string                        `json:"description"`
+	ExamCode             string                         `json:"exam_code"`
+	Duration             int                            `json:"duration"`
+	PassingScore         float64                        `json:"passing_score"`
+	StartTime            *time.Time                     `json:"start_time"`
+	EndTime              *time.Time                     `json:"end_time"`
+	MaxAttempts          int                            `json:"max_attempts"`
+	TotalQuestionsInBank int                            `json:"total_questions_in_bank"`
+	QuestionsToShow      int                            `json:"questions_to_show"`
+	IsRandomOrder        bool                           `json:"is_random_order"`
+	IsRandomSelection    bool                           `json:"is_random_selection"`
+	CreatedAt            time.Time                      `json:"created_at"`
+	UpdatedAt            time.Time                      `json:"updated_at"`
+	Questions            []ExamQuestionDetailForTeacher `json:"questions"`
+}
+type ExamQuestionDetailForTeacher struct {
+	QuestionID   uuid.UUID                 `json:"question_id"`
+	QuestionText string                    `json:"question_text"`
+	QuestionType string                    `json:"question_type"`
+	Difficulty   string                    `json:"difficulty"`
+	Points       int                       `json:"points"`
+	Sequence     int                       `json:"sequence"`
+	Explanation  *string                   `json:"explanation"`
+	Options      []ExamOptionDetailTeacher `json:"options"`
+}
+type ExamOptionDetailTeacher struct {
+	OptionID     uuid.UUID  `json:"option_id"`
+	OptionText   string     `json:"option_text"`
+	IsCorrect    *bool      `json:"is_correct,omitempty"`
+	Side         *string    `json:"side,omitempty"`
+	MatchingPair *uuid.UUID `json:"matching_pair,omitempty"`
+	Sequence     int        `json:"sequence"`
 }
