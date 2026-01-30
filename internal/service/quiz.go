@@ -100,27 +100,27 @@ func (s *QuizService) ResumeQuiz(studentID, contentID uuid.UUID) (*model.ResumeQ
 		return nil, apperrors.InternalServer("failed to get saved answers")
 	}
 
-	var quizAnswers []model.QuizAnswerDetail
+	answerMap := make(map[uuid.UUID]*entity.QuizAnswer)
 	for _, ans := range answers {
-		var selectedOptionIDs []uuid.UUID
-		var matchingPairs []model.MatchingPairRequest
-
-		if ans.SelectedOptions != nil && *ans.SelectedOptions != "" {
-			if err := json.Unmarshal([]byte(*ans.SelectedOptions), &selectedOptionIDs); err != nil {
-				if err := json.Unmarshal([]byte(*ans.SelectedOptions), &matchingPairs); err != nil {
-				}
-			}
-		}
-
-		quizAnswers = append(quizAnswers, model.QuizAnswerDetail{
-			QuestionID:        ans.QuestionID,
-			SelectedOptionID:  ans.SelectedOptionID,
-			SelectedOptionIDs: selectedOptionIDs,
-			MatchingPairs:     matchingPairs,
-		})
+		answerMap[ans.QuestionID] = ans
 	}
 
-	var quizQuestions []model.QuizQuestionDetail
+	var timeLimit *int
+	var timeRemaining *int
+	config, configErr := s.quizConfigRepo.GetConfig(tx, model.ConfigParam{
+		ContentID: contentID,
+	})
+	if configErr == nil && config.TimeLimitMinutes != nil {
+		timeLimit = config.TimeLimitMinutes
+		elapsed := int(time.Since(attempt.StartedAt).Minutes())
+		remaining := *timeLimit - elapsed
+		if remaining < 0 {
+			remaining = 0
+		}
+		timeRemaining = &remaining
+	}
+
+	var questionsWithAnswers []model.QuizQuestionWithAnswer
 	for _, q := range questions {
 		var options []model.OptionDetail
 		for _, opt := range q.Options {
@@ -130,22 +130,48 @@ func (s *QuizService) ResumeQuiz(studentID, contentID uuid.UUID) (*model.ResumeQ
 				Sequence:   opt.Sequence,
 			})
 		}
-		quizQuestions = append(quizQuestions, model.QuizQuestionDetail{
+
+		answer, isAnswered := answerMap[q.QuestionID]
+		questionWithAnswer := model.QuizQuestionWithAnswer{
 			QuestionID:   q.QuestionID,
 			QuestionText: q.QuestionText,
 			QuestionType: q.QuestionType,
 			Points:       q.Points,
 			Sequence:     q.Sequence,
 			Options:      options,
-		})
+			IsAnswered:   isAnswered,
+		}
+
+		if isAnswered {
+			var savedAnswer []uuid.UUID
+
+			if answer.SelectedOptionID != nil {
+				savedAnswer = append(savedAnswer, *answer.SelectedOptionID)
+			}
+
+			if answer.SelectedOptions != nil && *answer.SelectedOptions != "" {
+				var optionIDs []uuid.UUID
+				if err := json.Unmarshal([]byte(*answer.SelectedOptions), &optionIDs); err == nil {
+					savedAnswer = optionIDs
+				}
+			}
+
+			questionWithAnswer.SavedAnswer = savedAnswer
+		}
+
+		questionsWithAnswers = append(questionsWithAnswers, questionWithAnswer)
 	}
 
 	return &model.ResumeQuizResponse{
-		AttemptID: attempt.AttemptID,
-		ContentID: contentID,
-		Questions: quizQuestions,
-		Answers:   quizAnswers,
+		AttemptID:     attempt.AttemptID,
+		ContentID:     contentID,
+		Title:         content.Title,
+		StartedAt:     attempt.StartedAt,
+		TimeLimit:     timeLimit,
+		TimeRemaining: timeRemaining,
+		Questions:     questionsWithAnswers,
 	}, nil
+
 }
 
 func (s *QuizService) ConfigureQuiz(teacherID, contentID uuid.UUID, param *model.ConfigureQuizRequest) (*model.QuizConfigurationResponse, error) {
