@@ -13,6 +13,7 @@ type IQuizAttemptsRepository interface {
 	GetAttempt(tx *gorm.DB, attemptID uuid.UUID) (*entity.QuizAttempts, error)
 	GetActiveAttempt(tx *gorm.DB, contentID, studentID uuid.UUID) (*entity.QuizAttempts, error)
 	UpdateAttempt(tx *gorm.DB, attempt *entity.QuizAttempts) error
+	GetAttemptsByStudent(tx *gorm.DB, studentID uuid.UUID) ([]*entity.QuizAttempts, error)
 }
 
 type QuizAttemptsRepository struct {
@@ -71,4 +72,15 @@ func (r *QuizAttemptsRepository) UpdateAttempt(tx *gorm.DB, attempt *entity.Quiz
 		return err
 	}
 	return nil
+}
+
+func (r *QuizAttemptsRepository) GetAttemptsByStudent(tx *gorm.DB, studentID uuid.UUID) ([]*entity.QuizAttempts, error) {
+	var attempts []*entity.QuizAttempts
+	err := tx.Where("elearning_user_id = ?", studentID).
+		Order("started_at DESC").
+		Find(&attempts).Error
+	if err != nil {
+		return nil, err
+	}
+	return attempts, nil
 }
