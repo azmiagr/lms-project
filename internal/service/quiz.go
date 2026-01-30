@@ -872,7 +872,11 @@ func (s *QuizService) SubmitQuiz(studentID, attemptID uuid.UUID) (*model.SubmitQ
 		ContentID: attempt.ContentID,
 	})
 	if err != nil {
-		return nil, apperrors.InternalServer("failed to get config")
+		if err == gorm.ErrRecordNotFound {
+			config = getDefaultQuizConfig(attempt.ContentID)
+		} else {
+			return nil, apperrors.InternalServer("failed to get config")
+		}
 	}
 
 	status := "failed"
@@ -1130,6 +1134,18 @@ func (s *QuizService) GetMyQuizAttempts(studentID uuid.UUID) ([]*model.GetMyQuiz
 	}
 
 	return responses, nil
+}
+
+func getDefaultQuizConfig(contentID uuid.UUID) *entity.QuizConfiguration {
+	return &entity.QuizConfiguration{
+		ContentID:            contentID,
+		TotalQuestionsInBank: 0,
+		QuestionsToShow:      0,
+		IsRandomOrder:        false,
+		IsRandomSelection:    false,
+		PassingScore:         0.0,
+		TimeLimitMinutes:     nil,
+	}
 }
 
 func formatAnswerTime(d time.Duration) string {
