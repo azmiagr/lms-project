@@ -35,6 +35,7 @@ type IELearningUserService interface {
 	AddParticipant(param *model.AddParticipantRequest) (*model.AddParticipantResponse, error)
 	AddParticipantsBulk(file io.Reader) ([]*model.AddParticipantResponse, error)
 	GetMyProfile(userID uuid.UUID) (*model.GetMyProfileResponse, error)
+	UnenrollMe(userID uuid.UUID, courseID uuid.UUID) error
 }
 
 type ELearningUserService struct {
@@ -674,6 +675,42 @@ func (s *ELearningUserService) GetMyProfile(userID uuid.UUID) (*model.GetMyProfi
 		Email:    *email,
 		TotalExp: user.TotalExp,
 	}, nil
+}
+
+func (s *ELearningUserService) UnenrollMe(userID uuid.UUID, courseID uuid.UUID) error {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	course, err := s.courseRepo.GetCourse(tx, model.GetCourse{
+		CourseID: courseID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return apperrors.NotFound("course not found")
+		}
+		return apperrors.InternalServer("failed to get course")
+	}
+
+	isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, course.CourseID, userID)
+	if err != nil {
+		return apperrors.InternalServer("failed to check if user is enrolled in course")
+	}
+
+	if !isEnrolled {
+		return apperrors.BadRequest("user is not enrolled in course")
+	}
+
+	err = s.elearningRepo.UnenrollUserFromCourse(tx, userID, course.CourseID)
+	if err != nil {
+		return apperrors.InternalServer("failed to unenroll user from course")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return nil
 }
 
 func (s *ELearningUserService) parseCSV(file io.Reader) ([]*model.AddParticipantRequest, error) {
