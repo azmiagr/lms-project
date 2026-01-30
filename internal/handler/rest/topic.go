@@ -96,6 +96,7 @@ func (r *Rest) DeleteTopic(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "topic deleted successfully", nil)
 }
+
 func (r *Rest) ReorderTopics(c *gin.Context) {
 	var teacherID uuid.UUID
 	elearningUser, exists := c.Get("elearning_user")

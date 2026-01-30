@@ -271,3 +271,21 @@ func (r *Rest) ViewQuizResult(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "quiz result retrieved successfully", result)
 }
+
+func (r *Rest) GetMyQuizAttempts(c *gin.Context) {
+	var studentID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			studentID = u.ElearningUserID
+		}
+	}
+
+	result, err := r.service.Quiz.GetMyQuizAttempts(studentID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "quiz attempts retrieved successfully", result)
+}

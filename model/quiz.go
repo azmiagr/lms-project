@@ -201,3 +201,23 @@ type ViewQuizResultResponse struct {
 	TimeTaken         string           `json:"time_taken"`
 	QuestionResults   []QuestionResult `json:"question_results,omitempty"`
 }
+
+type GetMyQuizAttemptsResponse struct {
+	AttemptID            uuid.UUID  `json:"attempt_id"`
+	ContentID            uuid.UUID  `json:"content_id"`
+	ContentTitle         string     `json:"content_title"`
+	CourseID             uuid.UUID  `json:"course_id"`
+	CourseName           string     `json:"course_name"`
+	TopicID              uuid.UUID  `json:"topic_id"`
+	TopicName            string     `json:"topic_name"`
+	Status               string     `json:"status"`
+	StartedAt            time.Time  `json:"started_at"`
+	SubmittedAt          *time.Time `json:"submitted_at,omitempty"`
+	Score                *float64   `json:"score,omitempty"`
+	TimeLimitMinutes     *int       `json:"time_limit_minutes,omitempty"`
+	TimeElapsedMinutes   int        `json:"time_elapsed_minutes"`
+	TimeRemainingMinutes *int       `json:"time_remaining_minutes,omitempty"`
+	TotalQuestions       int        `json:"total_questions"`
+	AnsweredQuestions    int        `json:"answered_questions"`
+	ProgressPercentage   float64    `json:"progress_percentage"`
+}

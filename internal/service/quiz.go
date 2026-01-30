@@ -29,6 +29,7 @@ type IQuizService interface {
 	SubmitQuiz(studentID, attemptID uuid.UUID) (*model.SubmitQuizResponse, error)
 	ViewQuizResult(studentID, attemptID uuid.UUID) (*model.ViewQuizResultResponse, error)
 	ResumeQuiz(studentID, contentID uuid.UUID) (*model.ResumeQuizResponse, error)
+	GetMyQuizAttempts(studentID uuid.UUID) ([]*model.GetMyQuizAttemptsResponse, error)
 }
 
 type QuizService struct {
@@ -1016,6 +1017,119 @@ func (s *QuizService) ViewQuizResult(studentID, attemptID uuid.UUID) (*model.Vie
 		TimeTaken:         formatDuration(timeTaken),
 		QuestionResults:   questionResults,
 	}, nil
+}
+
+func (s *QuizService) GetMyQuizAttempts(studentID uuid.UUID) ([]*model.GetMyQuizAttemptsResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	attempts, err := s.quizAttemptsRepo.GetAttemptsByStudent(tx, studentID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get attempts")
+	}
+
+	var responses []*model.GetMyQuizAttemptsResponse
+	for _, attempt := range attempts {
+		content, err := s.contentRepo.GetContent(tx, model.ContentParam{
+			ContentID: attempt.ContentID,
+		})
+		if err != nil {
+			continue
+		}
+
+		topic, err := s.topicRepo.GetTopic(tx, model.TopicParam{
+			TopicID: content.TopicID,
+		})
+		if err != nil {
+			continue
+		}
+
+		course, err := s.courseRepo.GetCourse(tx, model.GetCourse{
+			CourseID: topic.CourseID,
+		})
+		if err != nil {
+			continue
+		}
+
+		status := "in_progress"
+		if attempt.FinishedAt != nil {
+			status = "completed"
+		}
+
+		var timeLimitMinutes *int
+		var timeRemainingMinutes *int
+
+		config, err := s.quizConfigRepo.GetConfig(tx, model.ConfigParam{
+			ContentID: attempt.ContentID,
+		})
+
+		if err == nil && config.TimeLimitMinutes != nil {
+			timeLimitMinutes = config.TimeLimitMinutes
+
+			if status == "in_progress" {
+				elapsed := int(time.Since(attempt.StartedAt).Minutes())
+				remaining := *timeLimitMinutes - elapsed
+
+				if remaining <= 0 {
+					status = "failed"
+					zero := 0
+					timeRemainingMinutes = &zero
+				} else {
+					timeRemainingMinutes = &remaining
+				}
+			}
+		}
+
+		questions, err := s.questionRepo.GetQuestionByContentID(tx, attempt.ContentID)
+		if err != nil {
+			continue
+		}
+
+		totalQuestions := len(questions)
+		answers, err := s.quizAnswerRepo.GetAnswersByAttemptID(tx, attempt.AttemptID)
+		if err != nil {
+			answers = []*entity.QuizAnswer{}
+		}
+
+		answeredQuestions := len(answers)
+		progressPercentage := 0.0
+		if totalQuestions > 0 {
+			progressPercentage = float64(answeredQuestions) / float64(totalQuestions) * 100
+		}
+
+		timeElapsedMinutes := int(time.Since(attempt.StartedAt).Minutes())
+		if attempt.FinishedAt != nil {
+			timeElapsedMinutes = int(attempt.FinishedAt.Sub(attempt.StartedAt).Minutes())
+		}
+
+		responses = append(responses, &model.GetMyQuizAttemptsResponse{
+			AttemptID:            attempt.AttemptID,
+			ContentID:            attempt.ContentID,
+			ContentTitle:         content.Title,
+			CourseID:             course.CourseID,
+			CourseName:           course.Name,
+			TopicID:              topic.TopicID,
+			TopicName:            topic.Name,
+			Status:               status,
+			StartedAt:            attempt.StartedAt,
+			SubmittedAt:          attempt.FinishedAt,
+			Score:                attempt.Score,
+			TimeLimitMinutes:     timeLimitMinutes,
+			TimeElapsedMinutes:   timeElapsedMinutes,
+			TimeRemainingMinutes: timeRemainingMinutes,
+			TotalQuestions:       totalQuestions,
+			AnsweredQuestions:    answeredQuestions,
+			ProgressPercentage:   progressPercentage,
+		})
+
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return responses, nil
 }
 
 func formatAnswerTime(d time.Duration) string {
