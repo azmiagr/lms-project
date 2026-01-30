@@ -247,6 +247,31 @@ func (r *Rest) GetMyProfile(c *gin.Context) {
 	response.Success(c, http.StatusOK, "success to get my profile", result)
 }
 
+func (r *Rest) UnenrollMe(c *gin.Context) {
+	var userID uuid.UUID
+	elearningUser, exists := c.Get("elearning_user")
+	if exists {
+		if u, ok := elearningUser.(*entity.ELearningUser); ok {
+			userID = u.ElearningUserID
+		}
+	}
+
+	courseIDStr := c.Param("courseID")
+	courseID, err := uuid.Parse(courseIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to parse course id", err)
+		return
+	}
+
+	err = r.service.ELearningUser.UnenrollMe(userID, courseID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to unenroll me", nil)
+}
+
 func (r *Rest) DownloadParticipantTemplate(c *gin.Context) {
 	csvContent := "Asal Sekolah,Nama Tim,Nama Ketua,Nama Anggota 1,Nama Anggota 2\n"
 	c.Header("Content-Disposition", "attachment; filename=template_participants.csv")
