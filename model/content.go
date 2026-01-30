@@ -244,10 +244,24 @@ type CheckAnswerResponse struct {
 }
 
 type ResumeQuizResponse struct {
-	AttemptID uuid.UUID            `json:"attempt_id"`
-	ContentID uuid.UUID            `json:"content_id"`
-	Questions []QuizQuestionDetail `json:"questions"`
-	Answers   []QuizAnswerDetail   `json:"answers"`
+	AttemptID     uuid.UUID                `json:"attempt_id"`
+	ContentID     uuid.UUID                `json:"content_id"`
+	Title         string                   `json:"title"`
+	StartedAt     time.Time                `json:"started_at"`
+	TimeLimit     *int                     `json:"time_limit_minutes,omitempty"`
+	TimeRemaining *int                     `json:"time_remaining_minutes,omitempty"`
+	Questions     []QuizQuestionWithAnswer `json:"questions"`
+}
+
+type QuizQuestionWithAnswer struct {
+	QuestionID   uuid.UUID      `json:"question_id"`
+	QuestionText string         `json:"question_text"`
+	QuestionType string         `json:"question_type"`
+	Points       int            `json:"points"`
+	Sequence     int            `json:"sequence"`
+	Options      []OptionDetail `json:"options,omitempty"`
+	SavedAnswer  []uuid.UUID    `json:"saved_answer,omitempty"`
+	IsAnswered   bool           `json:"is_answered"`
 }
 
 type QuizQuestionDetail struct {
