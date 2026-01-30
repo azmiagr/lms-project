@@ -664,8 +664,14 @@ func (s *ELearningUserService) GetMyProfile(userID uuid.UUID) (*model.GetMyProfi
 		return nil, apperrors.InternalServer("failed to get user")
 	}
 
+	var email *string
+	if user.Email != nil {
+		email = user.Email
+	}
+
 	return &model.GetMyProfileResponse{
 		Username: user.Username,
+		Email:    *email,
 		TotalExp: user.TotalExp,
 	}, nil
 }
