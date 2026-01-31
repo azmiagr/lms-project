@@ -68,6 +68,7 @@ func (r *Rest) MountEndpoint() {
 	teacher.GET("/course/:courseID/exams", r.GetCourseExam)
 	teacher.GET("/exam/:examID/details", r.GetExamDetailsForTeacher)
 	teacher.GET("/exams", r.GetAllExams)
+	teacher.GET("/participants", r.GetAllElearningUser)
 	teacher.POST("/course/:courseID/enroll", r.EnrollUserToCourse)
 	teacher.POST("/content/:contentID/quiz", r.AddQuestionToQuiz)
 	teacher.POST("/content/:contentID/quiz/configure", r.ConfigureQuiz)
@@ -101,6 +102,7 @@ func (r *Rest) MountEndpoint() {
 	teacher.DELETE("/courses/:courseID", r.DeleteCourse)
 	teacher.DELETE("/exams/:examID", r.DeleteExam)
 	teacher.DELETE("/course/:courseID/unenroll", r.UnenrollUserFromCourse)
+	teacher.DELETE("/elearning-user/:userID", r.DeleteELearningUser)
 
 	student := baseURL.Group("/student")
 	student.Use(r.middleware.AuthenticateELearningUser)

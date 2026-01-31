@@ -279,6 +279,33 @@ func (r *Rest) UnenrollMe(c *gin.Context) {
 	response.Success(c, http.StatusOK, "success to unenroll me", nil)
 }
 
+func (r *Rest) GetAllElearningUser(c *gin.Context) {
+	result, err := r.service.ELearningUser.GetAllElearningUser()
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to get all elearning user", result)
+}
+
+func (r *Rest) DeleteELearningUser(c *gin.Context) {
+	userIDStr := c.Param("userID")
+	userID, err := uuid.Parse(userIDStr)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "failed to parse user id", err)
+		return
+	}
+
+	err = r.service.ELearningUser.DeleteELearningUser(userID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "success to delete elearning user", nil)
+}
+
 func (r *Rest) DownloadParticipantTemplate(c *gin.Context) {
 	bom := "\xEF\xBB\xBF"
 	csvContent := bom + `Asal Sekolah,Nama Tim,Nama Ketua,Nama Anggota 1,Nama Anggota 2
