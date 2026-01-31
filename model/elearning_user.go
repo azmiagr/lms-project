@@ -42,6 +42,27 @@ type AddParticipantResponse struct {
 	Username        string    `json:"username"`
 	Password        string    `json:"password"`
 	TeamName        string    `json:"team_name"`
+	School          string    `json:"school"`
+}
+
+type BulkParticipantResponse struct {
+	Success []*AddParticipantResponse `json:"success"`
+	Skipped []SkippedParticipant      `json:"skipped"`
+	Summary BulkSummary               `json:"summary"`
+}
+
+type SkippedParticipant struct {
+	RowNumber  int    `json:"row_number"`
+	TeamName   string `json:"team_name"`
+	LeaderName string `json:"leader_name,omitempty"`
+	School     string `json:"school,omitempty"`
+	Reason     string `json:"reason"`
+}
+
+type BulkSummary struct {
+	TotalRows    int `json:"total_rows"`
+	SuccessCount int `json:"success_count"`
+	SkippedCount int `json:"skipped_count"`
 }
 
 type GetMyProfileResponse struct {

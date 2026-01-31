@@ -10,6 +10,7 @@ import (
 type ITeamRepository interface {
 	CreateTeam(tx *gorm.DB, team *entity.Team) error
 	GetTeam(tx *gorm.DB, param model.GetTeam) (*entity.Team, error)
+	GetTeamByName(tx *gorm.DB, teamName string) (*entity.Team, error)
 	UpdateTeam(tx *gorm.DB, team *entity.Team) error
 	GetAllTeams(tx *gorm.DB) ([]model.TeamListItem, error)
 }
@@ -33,6 +34,15 @@ func (r *TeamRepository) CreateTeam(tx *gorm.DB, team *entity.Team) error {
 func (r *TeamRepository) GetTeam(tx *gorm.DB, param model.GetTeam) (*entity.Team, error) {
 	var team entity.Team
 	err := tx.Preload("TeamMembers").Where(&param).First(&team).Error
+	if err != nil {
+		return nil, err
+	}
+	return &team, nil
+}
+
+func (r *TeamRepository) GetTeamByName(tx *gorm.DB, teamName string) (*entity.Team, error) {
+	var team entity.Team
+	err := tx.Where("name = ?", teamName).First(&team).Error
 	if err != nil {
 		return nil, err
 	}

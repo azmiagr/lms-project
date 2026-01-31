@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"stuudi/entity"
@@ -226,7 +227,13 @@ func (r *Rest) AddParticipantsBulk(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, http.StatusOK, "success to add participants", result)
+	message := "participants processed successfully"
+	if result.Summary.SkippedCount > 0 {
+		message = fmt.Sprintf("processed %d participants, skipped %d duplicates",
+			result.Summary.SuccessCount, result.Summary.SkippedCount)
+	}
+
+	response.Success(c, http.StatusOK, message, result)
 }
 
 func (r *Rest) GetMyProfile(c *gin.Context) {
@@ -273,8 +280,12 @@ func (r *Rest) UnenrollMe(c *gin.Context) {
 }
 
 func (r *Rest) DownloadParticipantTemplate(c *gin.Context) {
-	csvContent := "Asal Sekolah,Nama Tim,Nama Ketua,Nama Anggota 1,Nama Anggota 2\n"
+	bom := "\xEF\xBB\xBF"
+	csvContent := bom + `Asal Sekolah,Nama Tim,Nama Ketua,Nama Anggota 1,Nama Anggota 2
+SMA Negeri 1 Jakarta,Team Alpha,John Doe,Jane Smith,Bob Johnson
+SMA Negeri 2 Bandung,Team Beta,Alice Brown,Charlie Davis,Eve Wilson
+`
 	c.Header("Content-Disposition", "attachment; filename=template_participants.csv")
-	c.Header("Content-Type", "text/csv")
+	c.Header("Content-Type", "text/csv; charset=utf-8")
 	c.String(http.StatusOK, csvContent)
 }
