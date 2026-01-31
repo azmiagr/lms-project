@@ -730,6 +730,10 @@ func (s *ELearningUserService) parseCSV(file io.Reader) ([]*model.AddParticipant
 		}
 	}
 
+	if len(header) > 0 {
+		header[0] = strings.TrimPrefix(header[0], "\xEF\xBB\xBF")
+	}
+
 	expectedHeader := []string{"Asal Sekolah", "Nama Tim", "Nama Ketua", "Nama Anggota 1", "Nama Anggota 2"}
 	if len(header) != 5 {
 		return nil, fmt.Errorf("invalid CSV format: expected 5 columns, got %d", len(header))
