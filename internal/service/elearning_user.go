@@ -33,7 +33,7 @@ type IELearningUserService interface {
 	EnrollUserToCourse(teacherID, courseID uuid.UUID, param *model.EnrollUserToCourseParam) error
 	UnenrollUserFromCourse(teacherID, courseID uuid.UUID, param *model.EnrollUserToCourseParam) error
 	AddParticipant(param *model.AddParticipantRequest) (*model.AddParticipantResponse, error)
-	AddParticipantsBulk(file io.Reader) ([]*model.AddParticipantResponse, error)
+	AddParticipantsBulk(file io.Reader) (*model.BulkParticipantResponse, error)
 	GetMyProfile(userID uuid.UUID) (*model.GetMyProfileResponse, error)
 	UnenrollMe(userID uuid.UUID, courseID uuid.UUID) error
 }
@@ -620,10 +620,104 @@ func (s *ELearningUserService) AddParticipant(param *model.AddParticipantRequest
 		Username:        username,
 		Password:        password,
 		TeamName:        team.Name,
+		School:          param.School,
 	}, nil
 }
 
-func (s *ELearningUserService) AddParticipantsBulk(file io.Reader) ([]*model.AddParticipantResponse, error) {
+func (s *ELearningUserService) addSingleParticipantInTx(tx *gorm.DB, param *model.AddParticipantRequest) (*model.AddParticipantResponse, error) {
+	var schoolID uuid.UUID
+	existingSchool, err := s.schoolRepo.GetSchoolByName(tx, param.School)
+	if err == nil {
+		schoolID = existingSchool.SchoolID
+	} else {
+		newSchool := &entity.School{
+			SchoolID: uuid.New(),
+			Name:     param.School,
+		}
+		err = s.schoolRepo.CreateSchool(tx, newSchool)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to create school")
+		}
+		schoolID = newSchool.SchoolID
+	}
+
+	password := generatePassword(param.LeaderName, param.TeamName)
+	password = strings.ToLower(password)
+
+	hashedPassword, err := s.bcrypt.GenerateFromPassword(password)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to generate password")
+	}
+
+	nameParts := strings.Fields(param.LeaderName)
+	firstName := ""
+	lastName := ""
+	if len(nameParts) > 0 {
+		firstName = nameParts[0]
+	}
+	if len(nameParts) > 1 {
+		lastName = strings.Join(nameParts[1:], " ")
+	}
+
+	sequence, err := s.elearningRepo.GetNextUserSequence(tx)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get next user sequence")
+	}
+
+	username := fmt.Sprintf("STU%04d", sequence)
+
+	user := &entity.ELearningUser{
+		ElearningUserID: uuid.New(),
+		RoleID:          constant.RoleStudent,
+		Email:           nil,
+		SchoolID:        &schoolID,
+		CityID:          nil,
+		Username:        username,
+		FirstName:       firstName,
+		LastName:        lastName,
+		Password:        hashedPassword,
+		Status:          "active",
+	}
+
+	err = s.elearningRepo.CreateELearningUser(tx, user)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to create user")
+	}
+
+	team := &entity.Team{
+		TeamID:          uuid.New(),
+		ElearningUserID: user.ElearningUserID,
+		Name:            param.TeamName,
+	}
+
+	err = s.teamRepo.CreateTeam(tx, team)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to create team")
+	}
+
+	for _, teamMember := range param.Members {
+		member := &entity.TeamMember{
+			TeamMemberID: uuid.New(),
+			TeamID:       team.TeamID,
+			Name:         teamMember.Name,
+		}
+
+		err = s.teamMemberRepo.CreateTeamMember(tx, member)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to create team member")
+		}
+	}
+
+	return &model.AddParticipantResponse{
+		ElearningUserID: user.ElearningUserID,
+		Username:        username,
+		Password:        password,
+		TeamName:        team.Name,
+		School:          param.School,
+	}, nil
+}
+
+func (s *ELearningUserService) AddParticipantsBulk(file io.Reader) (*model.BulkParticipantResponse, error) {
 	participants, err := s.parseCSV(file)
 	if err != nil {
 		return nil, apperrors.BadRequest("failed to parse CSV: " + err.Error())
@@ -633,25 +727,81 @@ func (s *ELearningUserService) AddParticipantsBulk(file io.Reader) ([]*model.Add
 		return nil, apperrors.BadRequest("no participants found in CSV")
 	}
 
-	var results []*model.AddParticipantResponse
-	var errors []string
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	var success []*model.AddParticipantResponse
+	var skipped []model.SkippedParticipant
+
+	seenTeams := make(map[string]bool)
 
 	for i, param := range participants {
-		result, err := s.AddParticipant(param)
-		if err != nil {
-			errMsg := fmt.Sprintf("Row %d (%s): %v", i+2, param.LeaderName, err)
-			errors = append(errors, errMsg)
-			log.Printf("Failed to add participant: %s", errMsg)
+		rowNum := i + 2
+		if seenTeams[param.TeamName] {
+			skipped = append(skipped, model.SkippedParticipant{
+				RowNumber:  rowNum,
+				TeamName:   param.TeamName,
+				LeaderName: param.LeaderName,
+				School:     param.School,
+				Reason:     "duplicate team name in CSV",
+			})
 			continue
 		}
-		results = append(results, result)
+
+		existingTeam, err := s.teamRepo.GetTeamByName(tx, param.TeamName)
+		if err == nil && existingTeam != nil {
+			skipped = append(skipped, model.SkippedParticipant{
+				RowNumber:  rowNum,
+				TeamName:   param.TeamName,
+				LeaderName: param.LeaderName,
+				School:     param.School,
+				Reason:     "team name already exists",
+			})
+			continue
+		}
+
+		existingUser, err := s.elearningRepo.GetUserByNameAndSchool(tx, param.LeaderName, param.School)
+		if err == nil && existingUser != nil {
+			skipped = append(skipped, model.SkippedParticipant{
+				RowNumber:  rowNum,
+				TeamName:   param.TeamName,
+				LeaderName: param.LeaderName,
+				School:     param.School,
+				Reason:     "leader already exists in this school",
+			})
+			continue
+		}
+
+		result, err := s.addSingleParticipantInTx(tx, param)
+		if err != nil {
+			skipped = append(skipped, model.SkippedParticipant{
+				RowNumber:  rowNum,
+				TeamName:   param.TeamName,
+				LeaderName: param.LeaderName,
+				School:     param.School,
+				Reason:     err.Error(),
+			})
+			continue
+		}
+
+		seenTeams[param.TeamName] = true
+		success = append(success, result)
 	}
 
-	if len(results) == 0 {
-		return nil, apperrors.BadRequest("no participants added successfully")
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
 	}
 
-	return results, nil
+	return &model.BulkParticipantResponse{
+		Success: success,
+		Skipped: skipped,
+		Summary: model.BulkSummary{
+			TotalRows:    len(participants),
+			SuccessCount: len(success),
+			SkippedCount: len(skipped),
+		},
+	}, nil
 }
 
 func (s *ELearningUserService) GetMyProfile(userID uuid.UUID) (*model.GetMyProfileResponse, error) {

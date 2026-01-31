@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"stuudi/entity"
@@ -226,7 +227,13 @@ func (r *Rest) AddParticipantsBulk(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, http.StatusOK, "success to add participants", result)
+	message := "participants processed successfully"
+	if result.Summary.SkippedCount > 0 {
+		message = fmt.Sprintf("processed %d participants, skipped %d duplicates",
+			result.Summary.SuccessCount, result.Summary.SkippedCount)
+	}
+
+	response.Success(c, http.StatusOK, message, result)
 }
 
 func (r *Rest) GetMyProfile(c *gin.Context) {

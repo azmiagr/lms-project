@@ -17,6 +17,7 @@ type IELearningUserRepository interface {
 	GetELearningRole(tx *gorm.DB, param model.UserParam) (*entity.ELearningRole, error)
 	GetUsersByIDs(tx *gorm.DB, userIDs []uuid.UUID) ([]*entity.ELearningUser, error)
 	GetElearningUserByName(tx *gorm.DB, name string) ([]*entity.ELearningUser, error)
+	GetUserByNameAndSchool(tx *gorm.DB, firstName, schoolName string) (*entity.ELearningUser, error)
 	EnrollUserToCourse(tx *gorm.DB, userID, courseID uuid.UUID) error
 	UnenrollUserFromCourse(tx *gorm.DB, userID, courseID uuid.UUID) error
 	GetNextUserSequence(tx *gorm.DB) (int, error)
@@ -105,6 +106,17 @@ func (r *ELearningUserRepository) EnrollUserToCourse(tx *gorm.DB, userID, course
 		return err
 	}
 	return nil
+}
+
+func (r *ELearningUserRepository) GetUserByNameAndSchool(tx *gorm.DB, firstName, schoolName string) (*entity.ELearningUser, error) {
+	var user entity.ELearningUser
+	err := tx.Joins("JOIN schools ON schools.school_id = e_learning_users.school_id").
+		Where("e_learning_users.first_name = ? AND schools.name = ?", firstName, schoolName).
+		First(&user).Error
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
 }
 
 func (r *ELearningUserRepository) UnenrollUserFromCourse(tx *gorm.DB, userID, courseID uuid.UUID) error {
