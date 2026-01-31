@@ -31,6 +31,7 @@ type IExamRepository interface {
 	GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*model.LeaderboardItem, error)
 	GetUpcomingExam(tx *gorm.DB) (*entity.Exam, error)
 	GetCourseExam(tx *gorm.DB, courseID uuid.UUID) ([]*entity.Exam, error)
+	GetAllExams(tx *gorm.DB) ([]*entity.Exam, error)
 }
 
 type ExamRepository struct {
@@ -320,6 +321,16 @@ func (r *ExamRepository) GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*m
 func (r *ExamRepository) GetCourseExam(tx *gorm.DB, courseID uuid.UUID) ([]*entity.Exam, error) {
 	var exams []*entity.Exam
 	err := tx.Where("course_id = ?", courseID).Find(&exams).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return exams, nil
+}
+
+func (r *ExamRepository) GetAllExams(tx *gorm.DB) ([]*entity.Exam, error) {
+	var exams []*entity.Exam
+	err := tx.Find(&exams).Error
 	if err != nil {
 		return nil, err
 	}

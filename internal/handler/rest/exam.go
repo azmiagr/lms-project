@@ -431,3 +431,13 @@ func (r *Rest) GetExamDetailsForTeacher(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "exam details retrieved successfully", result)
 }
+
+func (r *Rest) GetAllExams(c *gin.Context) {
+	result, err := r.service.Exam.GetAllExams()
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "all exams retrieved successfully", result)
+}

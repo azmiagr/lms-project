@@ -32,6 +32,7 @@ type IExamService interface {
 	GetUpcomingExam() (*model.UpcomingExamResponse, error)
 	GetCourseExam(teacherID, courseID uuid.UUID) ([]*model.GetCourseExamResponse, error)
 	GetExamDetailsForTeacher(teacherID, examID uuid.UUID) (*model.GetExamDetailsTeacherResponse, error)
+	GetAllExams() ([]*model.GetAllExamsResponse, error)
 }
 
 type ExamService struct {
@@ -1412,6 +1413,27 @@ func (s *ExamService) GetExamDetailsForTeacher(teacherID, examID uuid.UUID) (*mo
 		UpdatedAt:            exam.UpdatedAt,
 		Questions:            questionDetails,
 	}, nil
+}
+
+func (s *ExamService) GetAllExams() ([]*model.GetAllExamsResponse, error) {
+	var examsResponse []*model.GetAllExamsResponse
+
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exams, err := s.examRepo.GetAllExams(tx)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get all exams")
+	}
+
+	for _, exam := range exams {
+		examsResponse = append(examsResponse, &model.GetAllExamsResponse{
+			ExamID: exam.ExamID,
+			Title:  exam.Title,
+		})
+	}
+
+	return examsResponse, nil
 }
 
 func (s *ExamService) getCorrectAnswer(question *entity.Question) []uuid.UUID {
