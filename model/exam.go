@@ -325,3 +325,8 @@ type ExamOptionDetailTeacher struct {
 	MatchingPair *uuid.UUID `json:"matching_pair,omitempty"`
 	Sequence     int        `json:"sequence"`
 }
+
+type GetAllExamsResponse struct {
+	ExamID uuid.UUID `json:"exam_id"`
+	Title  string    `json:"title"`
+}
