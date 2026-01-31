@@ -14,7 +14,7 @@ type GetTeamDetails struct {
 type MembersResponse struct {
 	TeamMemberID uuid.UUID `json:"team_member_id"`
 	Name         string    `json:"name"`
-	NIS          string    `json:"nis"`
+	NIS          string    `json:"nis,omitempty"`
 }
 
 type GetElearningUserByName struct {
@@ -69,4 +69,14 @@ type GetMyProfileResponse struct {
 	Username string `json:"username"`
 	Email    string `json:"email"`
 	TotalExp int    `json:"total_exp"`
+}
+
+type GetAllElearningUserResponse struct {
+	ElearningUserID uuid.UUID         `json:"elearning_user_id"`
+	Username        string            `json:"username"`
+	Password        string            `json:"password"`
+	TeamName        string            `json:"team_name"`
+	LeaderName      string            `json:"leader_name"`
+	School          string            `json:"school"`
+	TeamMembers     []MembersResponse `json:"team_members"`
 }

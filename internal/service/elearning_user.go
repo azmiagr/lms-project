@@ -36,6 +36,8 @@ type IELearningUserService interface {
 	AddParticipantsBulk(file io.Reader) (*model.BulkParticipantResponse, error)
 	GetMyProfile(userID uuid.UUID) (*model.GetMyProfileResponse, error)
 	UnenrollMe(userID uuid.UUID, courseID uuid.UUID) error
+	GetAllElearningUser() ([]*model.GetAllElearningUserResponse, error)
+	DeleteELearningUser(userID uuid.UUID) error
 }
 
 type ELearningUserService struct {
@@ -853,6 +855,93 @@ func (s *ELearningUserService) UnenrollMe(userID uuid.UUID, courseID uuid.UUID) 
 	err = s.elearningRepo.UnenrollUserFromCourse(tx, userID, course.CourseID)
 	if err != nil {
 		return apperrors.InternalServer("failed to unenroll user from course")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return nil
+}
+
+func (s *ELearningUserService) GetAllElearningUser() ([]*model.GetAllElearningUserResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	users, err := s.elearningRepo.GetAllElearningUser(tx)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get all elearning users")
+	}
+
+	var response []*model.GetAllElearningUserResponse
+	for _, user := range users {
+
+		var teamMembers []model.MembersResponse
+		for _, member := range user.Team.TeamMembers {
+			teamMembers = append(teamMembers, model.MembersResponse{
+				TeamMemberID: member.TeamMemberID,
+				Name:         member.Name,
+			})
+		}
+
+		var schoolID uuid.UUID
+		if user.SchoolID != nil {
+			schoolID = *user.SchoolID
+		}
+
+		school, err := s.schoolRepo.GetSchool(tx, model.SchoolParam{
+			SchoolID: schoolID,
+		})
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to get school")
+		}
+
+		password := generatePassword(user.FirstName+" "+user.LastName, user.Team.Name)
+
+		response = append(response, &model.GetAllElearningUserResponse{
+			ElearningUserID: user.ElearningUserID,
+			Username:        user.Username,
+			TeamName:        user.Team.Name,
+			LeaderName:      user.FirstName + " " + user.LastName,
+			School:          school.Name,
+			TeamMembers:     teamMembers,
+			Password:        strings.ToLower(password),
+		})
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return response, nil
+}
+
+func (s *ELearningUserService) DeleteELearningUser(userID uuid.UUID) error {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	user, err := s.elearningRepo.GetELearningUser(tx, model.UserParam{
+		ElearningUserID: userID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return apperrors.NotFound("user not found")
+		}
+		return apperrors.InternalServer("failed to get user")
+	}
+
+	if user.RoleID != constant.RoleStudent {
+		return apperrors.BadRequest("only student accounts can be deleted")
+	}
+
+	err = s.elearningRepo.DeleteELearningUser(tx, userID)
+	if err != nil {
+		if err == gorm.ErrInvalidData {
+			return apperrors.BadRequest("cannot delete user with active quiz or exam attempts")
+		}
+		return apperrors.InternalServer("failed to delete elearning user")
 	}
 
 	err = tx.Commit().Error

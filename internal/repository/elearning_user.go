@@ -22,6 +22,8 @@ type IELearningUserRepository interface {
 	UnenrollUserFromCourse(tx *gorm.DB, userID, courseID uuid.UUID) error
 	GetNextUserSequence(tx *gorm.DB) (int, error)
 	GetByUsernameOrEmail(tx *gorm.DB, identifier string) (*entity.ELearningUser, error)
+	GetAllElearningUser(tx *gorm.DB) ([]*entity.ELearningUser, error)
+	DeleteELearningUser(tx *gorm.DB, userID uuid.UUID) error
 }
 
 type ELearningUserRepository struct {
@@ -148,4 +150,115 @@ func (r *ELearningUserRepository) GetByUsernameOrEmail(tx *gorm.DB, identifier s
 	}
 
 	return &user, nil
+}
+
+func (r *ELearningUserRepository) GetAllElearningUser(tx *gorm.DB) ([]*entity.ELearningUser, error) {
+	var users []*entity.ELearningUser
+	err := tx.Preload("Team.TeamMembers").Order("username ASC").Find(&users).Error
+	if err != nil {
+		return nil, err
+	}
+	return users, nil
+}
+
+func (r *ELearningUserRepository) DeleteELearningUser(tx *gorm.DB, userID uuid.UUID) error {
+	var activeQuizCount int64
+	err := tx.Model(&entity.QuizAttempts{}).
+		Where("elearning_user_id = ? AND finished_at IS NULL", userID).
+		Count(&activeQuizCount).Error
+	if err != nil {
+		return err
+	}
+
+	if activeQuizCount > 0 {
+		return gorm.ErrInvalidData
+	}
+
+	var activeExamCount int64
+	err = tx.Model(&entity.ExamAttempt{}).
+		Where("elearning_user_id = ? AND submitted_at IS NULL", userID).
+		Count(&activeExamCount).Error
+	if err != nil {
+		return err
+	}
+
+	if activeExamCount > 0 {
+		return gorm.ErrInvalidData
+	}
+
+	var user entity.ELearningUser
+	err = tx.Preload("Team.TeamMembers").First(&user, "elearning_user_id = ?", userID).Error
+	if err != nil {
+		return err
+	}
+
+	if user.Team != nil {
+		err = tx.Where("team_id = ?", user.Team.TeamID).Delete(&entity.TeamMember{}).Error
+		if err != nil {
+			return err
+		}
+
+		err = tx.Delete(&entity.Team{}, "team_id = ?", user.Team.TeamID).Error
+		if err != nil {
+			return err
+		}
+	}
+
+	var quizAttempts []entity.QuizAttempts
+	err = tx.Where("elearning_user_id = ?", userID).Find(&quizAttempts).Error
+	if err != nil {
+		return err
+	}
+
+	for _, attempt := range quizAttempts {
+		err = tx.Where("attempt_id = ?", attempt.AttemptID).Delete(&entity.QuizAnswer{}).Error
+		if err != nil {
+			return err
+		}
+	}
+
+	err = tx.Where("elearning_user_id = ?", userID).Delete(&entity.QuizAttempts{}).Error
+	if err != nil {
+		return err
+	}
+
+	var examAttempts []entity.ExamAttempt
+	err = tx.Where("elearning_user_id = ?", userID).Find(&examAttempts).Error
+	if err != nil {
+		return err
+	}
+
+	for _, attempt := range examAttempts {
+		err = tx.Where("attempt_id = ?", attempt.AttemptID).Delete(&entity.ExamAnswer{}).Error
+		if err != nil {
+			return err
+		}
+	}
+
+	err = tx.Where("elearning_user_id = ?", userID).Delete(&entity.ExamAttempt{}).Error
+	if err != nil {
+		return err
+	}
+
+	err = tx.Where("elearning_user_id = ?", userID).Delete(&entity.ContentProgress{}).Error
+	if err != nil {
+		return err
+	}
+
+	err = tx.Exec("DELETE FROM course_enrollment WHERE elearning_user_id = ?", userID).Error
+	if err != nil {
+		return err
+	}
+
+	err = tx.Where("elearning_user_id = ?", userID).Delete(&entity.OtpCode{}).Error
+	if err != nil {
+		return err
+	}
+
+	err = tx.Delete(&entity.ELearningUser{}, "elearning_user_id = ?", userID).Error
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
