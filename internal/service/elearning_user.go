@@ -878,11 +878,17 @@ func (s *ELearningUserService) GetAllElearningUser() ([]*model.GetAllElearningUs
 	for _, user := range users {
 
 		var teamMembers []model.MembersResponse
-		for _, member := range user.Team.TeamMembers {
-			teamMembers = append(teamMembers, model.MembersResponse{
-				TeamMemberID: member.TeamMemberID,
-				Name:         member.Name,
-			})
+		var teamName string
+
+		if user.Team != nil {
+			teamName = user.Team.Name
+
+			for _, member := range user.Team.TeamMembers {
+				teamMembers = append(teamMembers, model.MembersResponse{
+					TeamMemberID: member.TeamMemberID,
+					Name:         member.Name,
+				})
+			}
 		}
 
 		var schoolID uuid.UUID
@@ -897,12 +903,12 @@ func (s *ELearningUserService) GetAllElearningUser() ([]*model.GetAllElearningUs
 			return nil, apperrors.InternalServer("failed to get school")
 		}
 
-		password := generatePassword(user.FirstName+" "+user.LastName, user.Team.Name)
+		password := generatePassword(user.FirstName+" "+user.LastName, teamName)
 
 		response = append(response, &model.GetAllElearningUserResponse{
 			ElearningUserID: user.ElearningUserID,
 			Username:        user.Username,
-			TeamName:        user.Team.Name,
+			TeamName:        teamName,
 			LeaderName:      user.FirstName + " " + user.LastName,
 			School:          school.Name,
 			TeamMembers:     teamMembers,
