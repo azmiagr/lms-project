@@ -34,6 +34,7 @@ func Migrate(db *gorm.DB) error {
 		&entity.ContentProgress{},
 		&entity.ExpHistory{},
 		&entity.Note{},
+		&entity.TabSwitch{},
 	)
 
 	if err != nil {

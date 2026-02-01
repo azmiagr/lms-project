@@ -330,3 +330,38 @@ type GetAllExamsResponse struct {
 	ExamID uuid.UUID `json:"exam_id"`
 	Title  string    `json:"title"`
 }
+
+type GetDisqualifiedParticipantsResponse struct {
+	ExamID                   uuid.UUID                 `json:"exam_id"`
+	Title                    string                    `json:"title"`
+	TotalDisqualified        int                       `json:"total_disqualified"`
+	DisqualifiedParticipants []DisqualifiedParticipant `json:"disqualified_participants"`
+}
+
+type DisqualifiedParticipant struct {
+	AttemptID              uuid.UUID         `json:"attempt_id"`
+	TeamName               string            `json:"team_name"`
+	School                 string            `json:"school"`
+	TotalTabSwitches       int               `json:"total_tab_switches"`
+	TabSwitchDetails       []TabSwitchDetail `json:"tab_switch_details"`
+	DisqualifiedAt         *time.Time        `json:"disqualified_at"`
+	DisqualificationReason string            `json:"disqualification_reason"`
+}
+
+type GetCheatingReportResponse struct {
+	ExamID             uuid.UUID           `json:"exam_id"`
+	ExamTitle          string              `json:"exam_title"`
+	TotalSuspicious    int                 `json:"total_suspicious"`
+	SuspiciousAttempts []SuspiciousAttempt `json:"suspicious_attempts"`
+}
+type SuspiciousAttempt struct {
+	TeamName         string            `json:"team_name"`
+	School           string            `json:"school"`
+	TabSwitches      int               `json:"tab_switches"`
+	TabSwitchDetails []TabSwitchDetail `json:"tab_switch_details"`
+}
+type TabSwitchDetail struct {
+	SwitchNumber int       `json:"switch_number"`
+	SwitchedAt   time.Time `json:"switched_at"`
+	TimeElapsed  string    `json:"time_elapsed"`
+}

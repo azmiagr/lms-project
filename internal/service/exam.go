@@ -27,12 +27,14 @@ type IExamService interface {
 	SubmitExamFinal(studentID, attemptID uuid.UUID) (*model.SubmitExamFinalResponse, error)
 	ViewExamResult(studentID, attemptID uuid.UUID) (*model.ViewExamResultResponse, error)
 	GetMyExamAttempts(studentID uuid.UUID) (*model.GetMyExamAttemptsResponse, error)
-	RecordTabSwitch(studentID, attemptID uuid.UUID, param *model.RecordTabSwitchRequest) (*model.RecordTabSwitchResponse, error)
+	RecordTabSwitch(studentID, attemptID uuid.UUID) (*model.RecordTabSwitchResponse, error)
 	GetExamDashboard(examID uuid.UUID) (*model.AdminExamDashboardResponse, error)
 	GetUpcomingExam() (*model.UpcomingExamResponse, error)
 	GetCourseExam(teacherID, courseID uuid.UUID) ([]*model.GetCourseExamResponse, error)
 	GetExamDetailsForTeacher(teacherID, examID uuid.UUID) (*model.GetExamDetailsTeacherResponse, error)
 	GetAllExams() ([]*model.GetAllExamsResponse, error)
+	GetDisqualifiedParticipants(examID uuid.UUID) (*model.GetDisqualifiedParticipantsResponse, error)
+	GetCheatingReport(examID uuid.UUID) (*model.GetCheatingReportResponse, error)
 }
 
 type ExamService struct {
@@ -46,9 +48,11 @@ type ExamService struct {
 	contentProgressRepo repository.IContentProgressRepository
 	contentRepo         repository.IContentRepository
 	examAnswerRepo      repository.IExamAnswerRepository
+	schoolRepo          repository.ISchoolRepository
+	tabSwitchRepo       repository.ITabSwitchRepository
 }
 
-func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, elearningUserRepo repository.IELearningUserRepository, topicRepo repository.ITopicRepository, contentProgressRepo repository.IContentProgressRepository, contentRepo repository.IContentRepository, examAnswerRepo repository.IExamAnswerRepository) IExamService {
+func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, elearningUserRepo repository.IELearningUserRepository, topicRepo repository.ITopicRepository, contentProgressRepo repository.IContentProgressRepository, contentRepo repository.IContentRepository, examAnswerRepo repository.IExamAnswerRepository, schoolRepo repository.ISchoolRepository, tabSwitchRepo repository.ITabSwitchRepository) IExamService {
 	return &ExamService{
 		db:                  mariadb.Connection,
 		examRepo:            examRepo,
@@ -60,6 +64,8 @@ func NewExamService(examRepo repository.IExamRepository, courseRepo repository.I
 		contentProgressRepo: contentProgressRepo,
 		contentRepo:         contentRepo,
 		examAnswerRepo:      examAnswerRepo,
+		schoolRepo:          schoolRepo,
+		tabSwitchRepo:       tabSwitchRepo,
 	}
 }
 
@@ -635,6 +641,8 @@ func (s *ExamService) StartExamAttempt(studentID, examID uuid.UUID) (*model.Star
 
 	endsAt := startedAt.Add(time.Duration(exam.Duration) * time.Minute)
 
+	tabSwitchCount, _ := s.tabSwitchRepo.CountTabSwitches(tx, attemptID)
+
 	return &model.StartExamResponse{
 		AttemptID: attemptID,
 		ExamID:    examID,
@@ -645,7 +653,7 @@ func (s *ExamService) StartExamAttempt(studentID, examID uuid.UUID) (*model.Star
 		Questions: questionViews,
 		LivesInfo: model.LivesInfo{
 			LivesRemaining: attempt.LiveRemaining,
-			TabSwitches:    attempt.TabSwitches,
+			TabSwitches:    int(tabSwitchCount),
 			IsDisqualified: attempt.IsDisqualified,
 		},
 	}, nil
@@ -819,6 +827,8 @@ func (s *ExamService) ResumeExam(studentID uuid.UUID, examID uuid.UUID) (*model.
 		return nil, apperrors.InternalServer("failed to commit transaction")
 	}
 
+	tabSwitchCount, _ := s.tabSwitchRepo.CountTabSwitches(tx, attempt.AttemptID)
+
 	return &model.ResumeExamResponse{
 		AttemptID:     attempt.AttemptID,
 		ExamID:        examID,
@@ -830,7 +840,7 @@ func (s *ExamService) ResumeExam(studentID uuid.UUID, examID uuid.UUID) (*model.
 		Questions:     questionViews,
 		LivesInfo: model.LivesInfo{
 			LivesRemaining: attempt.LiveRemaining,
-			TabSwitches:    attempt.TabSwitches,
+			TabSwitches:    int(tabSwitchCount),
 			IsDisqualified: attempt.IsDisqualified,
 		},
 	}, nil
@@ -1178,11 +1188,11 @@ func (s *ExamService) GetMyExamAttempts(studentID uuid.UUID) (*model.GetMyExamAt
 	}, nil
 }
 
-func (s *ExamService) RecordTabSwitch(userID, attemptID uuid.UUID, param *model.RecordTabSwitchRequest) (*model.RecordTabSwitchResponse, error) {
+func (s *ExamService) RecordTabSwitch(userID, attemptID uuid.UUID) (*model.RecordTabSwitchResponse, error) {
 	tx := s.db.Begin()
 	defer tx.Rollback()
 
-	attempt, err := s.examRepo.RecordTabSwitch(tx, attemptID, userID)
+	attempt, err := s.examRepo.GetExamAttempt(tx, attemptID)
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return nil, apperrors.NotFound("attempt not found")
@@ -1190,15 +1200,52 @@ func (s *ExamService) RecordTabSwitch(userID, attemptID uuid.UUID, param *model.
 		return nil, apperrors.InternalServer("failed to record tab switch")
 	}
 
+	if attempt.ElearningUserID != userID {
+		return nil, apperrors.Forbidden("not your attempt")
+	}
+
 	if attempt.Status == "submitted" {
 		return nil, apperrors.BadRequest("exam already submitted")
 	}
 
 	if attempt.IsDisqualified {
-		err = s.examRepo.DisqualifyExamAttempt(tx, attemptID, "Exceeded maximum tab switches")
-		if err != nil {
-			return nil, apperrors.InternalServer("failed to disqualify exam")
-		}
+		return nil, apperrors.BadRequest("already disqualified")
+	}
+
+	count, err := s.tabSwitchRepo.CountTabSwitches(tx, attemptID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to count tab switches")
+	}
+	tabSwitch := &entity.TabSwitch{
+		TabSwitchID: uuid.New(),
+		AttemptID:   attemptID,
+		SwitchAt:    time.Now(),
+	}
+	err = s.tabSwitchRepo.CreateTabSwitch(tx, tabSwitch)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to record tab switch")
+	}
+
+	if attempt.LiveRemaining > 0 {
+		attempt.LiveRemaining--
+	}
+
+	newCount := int(count) + 1
+	maxTabSwitches := 3
+
+	if newCount >= maxTabSwitches {
+		attempt.IsDisqualified = true
+		now := time.Now()
+		attempt.DisqualifiedAt = &now
+		attempt.DisqualificationReason = "Exceeded tab switch limit"
+
+		attempt.Status = "submitted"
+		attempt.SubmittedAt = &now
+	}
+
+	err = s.examRepo.UpdateExamAttempt(tx, attempt)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to update attempt")
 	}
 
 	err = tx.Commit().Error
@@ -1222,12 +1269,11 @@ func (s *ExamService) RecordTabSwitch(userID, attemptID uuid.UUID, param *model.
 
 	return &model.RecordTabSwitchResponse{
 		LivesRemaining:         attempt.LiveRemaining,
-		TabSwitches:            attempt.TabSwitches,
+		TabSwitches:            newCount,
 		IsDisqualified:         attempt.IsDisqualified,
 		WarningMessage:         warningMessage,
 		DisqualificationReason: disqualificationReason,
 	}, nil
-
 }
 
 func (s *ExamService) GetExamDashboard(examID uuid.UUID) (*model.AdminExamDashboardResponse, error) {
@@ -1434,6 +1480,160 @@ func (s *ExamService) GetAllExams() ([]*model.GetAllExamsResponse, error) {
 	}
 
 	return examsResponse, nil
+}
+
+func (s *ExamService) GetDisqualifiedParticipants(examID uuid.UUID) (*model.GetDisqualifiedParticipantsResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamID: examID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("exam not found")
+		}
+		return nil, apperrors.InternalServer("failed to get exam")
+	}
+
+	attempts, err := s.examRepo.GetDisqualifiedParticipants(tx, exam.ExamID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get disqualified participants")
+	}
+
+	var participants []model.DisqualifiedParticipant
+	for _, attempt := range attempts {
+		student, err := s.elearningUserRepo.GetELearningUser(tx, model.UserParam{
+			ElearningUserID: attempt.ElearningUserID,
+		})
+		if err != nil {
+			continue
+		}
+
+		var teamName string
+		if student.Team != nil {
+			teamName = student.Team.Name
+		}
+
+		var schoolName string
+		if student.SchoolID != nil {
+			school, _ := s.schoolRepo.GetSchool(tx, model.SchoolParam{
+				SchoolID: *student.SchoolID,
+			})
+			if school != nil {
+				schoolName = school.Name
+			}
+		}
+
+		var details []model.TabSwitchDetail
+		for i, ts := range attempt.TabSwitches {
+			elapsed := ts.SwitchAt.Sub(attempt.StartedAt)
+			details = append(details, model.TabSwitchDetail{
+				SwitchNumber: i + 1,
+				SwitchedAt:   ts.SwitchAt,
+				TimeElapsed:  formatDuration(elapsed),
+			})
+		}
+
+		participants = append(participants, model.DisqualifiedParticipant{
+			TeamName:               teamName,
+			School:                 schoolName,
+			AttemptID:              attempt.AttemptID,
+			TotalTabSwitches:       len(attempt.TabSwitches),
+			TabSwitchDetails:       details,
+			DisqualifiedAt:         attempt.DisqualifiedAt,
+			DisqualificationReason: attempt.DisqualificationReason,
+		})
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.GetDisqualifiedParticipantsResponse{
+		ExamID:                   examID,
+		Title:                    exam.Title,
+		TotalDisqualified:        len(participants),
+		DisqualifiedParticipants: participants,
+	}, nil
+
+}
+
+func (s *ExamService) GetCheatingReport(examID uuid.UUID) (*model.GetCheatingReportResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamID: examID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("exam not found")
+		}
+		return nil, apperrors.InternalServer("failed to get exam")
+	}
+
+	attempts, err := s.examRepo.GetSuspiciousAttempts(tx, examID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get suspicious attempts")
+	}
+
+	var suspicious []model.SuspiciousAttempt
+	for _, attempt := range attempts {
+		if len(attempt.TabSwitches) == 0 {
+			continue
+		}
+
+		student, err := s.elearningUserRepo.GetELearningUser(tx, model.UserParam{
+			ElearningUserID: attempt.ElearningUserID,
+		})
+		if err != nil {
+			continue
+		}
+
+		var teamName, schoolName string
+		if student.Team != nil {
+			teamName = student.Team.Name
+		}
+		if student.SchoolID != nil {
+			school, _ := s.schoolRepo.GetSchool(tx, model.SchoolParam{
+				SchoolID: *student.SchoolID,
+			})
+			if school != nil {
+				schoolName = school.Name
+			}
+		}
+
+		var details []model.TabSwitchDetail
+		for i, ts := range attempt.TabSwitches {
+			elapsed := ts.SwitchAt.Sub(attempt.StartedAt)
+			details = append(details, model.TabSwitchDetail{
+				SwitchNumber: i + 1,
+				SwitchedAt:   ts.SwitchAt,
+				TimeElapsed:  formatDuration(elapsed),
+			})
+		}
+
+		suspicious = append(suspicious, model.SuspiciousAttempt{
+			TeamName:         teamName,
+			School:           schoolName,
+			TabSwitches:      len(attempt.TabSwitches),
+			TabSwitchDetails: details,
+		})
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.GetCheatingReportResponse{
+		ExamID:             examID,
+		ExamTitle:          exam.Title,
+		TotalSuspicious:    len(suspicious),
+		SuspiciousAttempts: suspicious,
+	}, nil
 }
 
 func (s *ExamService) getCorrectAnswer(question *entity.Question) []uuid.UUID {
