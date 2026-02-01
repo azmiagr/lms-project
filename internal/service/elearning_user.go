@@ -38,33 +38,36 @@ type IELearningUserService interface {
 	UnenrollMe(userID uuid.UUID, courseID uuid.UUID) error
 	GetAllElearningUser() ([]*model.GetAllElearningUserResponse, error)
 	DeleteELearningUser(userID uuid.UUID) error
+	Logout(token string) error
 }
 
 type ELearningUserService struct {
-	db             *gorm.DB
-	elearningRepo  repository.IELearningUserRepository
-	otpRepo        repository.IOtpRepository
-	bcrypt         bcrypt.Interface
-	jwt            jwt.Interface
-	schoolRepo     repository.ISchoolRepository
-	teamRepo       repository.ITeamRepository
-	expHistoryRepo repository.IExpHistoryRepository
-	courseRepo     repository.ICourseRepository
-	teamMemberRepo repository.ITeamMemberRepository
+	db              *gorm.DB
+	elearningRepo   repository.IELearningUserRepository
+	otpRepo         repository.IOtpRepository
+	bcrypt          bcrypt.Interface
+	jwt             jwt.Interface
+	schoolRepo      repository.ISchoolRepository
+	teamRepo        repository.ITeamRepository
+	expHistoryRepo  repository.IExpHistoryRepository
+	courseRepo      repository.ICourseRepository
+	teamMemberRepo  repository.ITeamMemberRepository
+	userSessionRepo repository.IUserSessionRepository
 }
 
-func NewELearningUserService(elearningRepo repository.IELearningUserRepository, otpRepo repository.IOtpRepository, bcrypt bcrypt.Interface, jwt jwt.Interface, schoolRepo repository.ISchoolRepository, teamRepo repository.ITeamRepository, expHistoryRepo repository.IExpHistoryRepository, courseRepo repository.ICourseRepository, teamMemberRepo repository.ITeamMemberRepository) IELearningUserService {
+func NewELearningUserService(elearningRepo repository.IELearningUserRepository, otpRepo repository.IOtpRepository, bcrypt bcrypt.Interface, jwt jwt.Interface, schoolRepo repository.ISchoolRepository, teamRepo repository.ITeamRepository, expHistoryRepo repository.IExpHistoryRepository, courseRepo repository.ICourseRepository, teamMemberRepo repository.ITeamMemberRepository, userSessionRepo repository.IUserSessionRepository) IELearningUserService {
 	return &ELearningUserService{
-		db:             mariadb.Connection,
-		elearningRepo:  elearningRepo,
-		otpRepo:        otpRepo,
-		bcrypt:         bcrypt,
-		jwt:            jwt,
-		schoolRepo:     schoolRepo,
-		teamRepo:       teamRepo,
-		expHistoryRepo: expHistoryRepo,
-		courseRepo:     courseRepo,
-		teamMemberRepo: teamMemberRepo,
+		db:              mariadb.Connection,
+		elearningRepo:   elearningRepo,
+		otpRepo:         otpRepo,
+		bcrypt:          bcrypt,
+		jwt:             jwt,
+		schoolRepo:      schoolRepo,
+		teamRepo:        teamRepo,
+		expHistoryRepo:  expHistoryRepo,
+		courseRepo:      courseRepo,
+		teamMemberRepo:  teamMemberRepo,
+		userSessionRepo: userSessionRepo,
 	}
 }
 
@@ -313,10 +316,57 @@ func (s *ELearningUserService) Login(param *model.LoginRequest) (*model.AuthResp
 		return nil, apperrors.InternalServer("failed to create token")
 	}
 
+	err = s.userSessionRepo.DeleteUserSession(tx, user.ElearningUserID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to delete session")
+	}
+
+	tokenHash := repository.HashToken(token)
+	expiresAt := time.Now().Add(6 * time.Hour)
+	userSession := &entity.UserSession{
+		SessionID:       uuid.New(),
+		ElearningUserID: user.ElearningUserID,
+		TokenHash:       tokenHash,
+		DeviceInfo:      param.DeviceInfo,
+		IpAddress:       param.IPAddress,
+		UserAgent:       param.UserAgent,
+		CreatedAt:       time.Now(),
+		ExpiredAt:       expiresAt,
+		LastActivity:    time.Now(),
+	}
+
+	err = s.userSessionRepo.CreateUserSession(tx, userSession)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to create session")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
 	return &model.AuthResponse{
 		Token:    token,
 		UserType: "elearning",
 	}, nil
+}
+
+func (s *ELearningUserService) Logout(token string) error {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	tokenHash := repository.HashToken(token)
+	err := s.userSessionRepo.DeleteSessionByTokenHash(tx, tokenHash)
+	if err != nil {
+		return apperrors.InternalServer("failed to delete session")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return nil
 }
 
 func (s *ELearningUserService) GetTeamDetails(userID uuid.UUID) (*model.GetTeamDetails, error) {

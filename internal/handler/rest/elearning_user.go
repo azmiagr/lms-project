@@ -83,6 +83,9 @@ func (r *Rest) Login(c *gin.Context) {
 		return
 	}
 
+	param.IPAddress = c.ClientIP()
+	param.UserAgent = c.GetHeader("User-Agent")
+
 	token, err := r.service.ELearningUser.Login(&param)
 	if err != nil {
 		response.HandleError(c, err)
@@ -90,6 +93,18 @@ func (r *Rest) Login(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "login successfully", token)
+}
+
+func (r *Rest) Logout(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	token := strings.TrimPrefix(authHeader, "Bearer ")
+
+	err := r.service.ELearningUser.Logout(token)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "logout successful", nil)
 }
 
 func (r *Rest) GetTeamDetails(c *gin.Context) {

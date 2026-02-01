@@ -21,6 +21,9 @@ type ELearningRegisterRequest struct {
 type LoginRequest struct {
 	Identifier string `json:"identifier" binding:"required"`
 	Password   string `json:"password" binding:"required"`
+	DeviceInfo string `json:"device_info,omitempty"`
+	IPAddress  string `json:"-"`
+	UserAgent  string `json:"-"`
 }
 
 type AuthResponse struct {
