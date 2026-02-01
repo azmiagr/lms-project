@@ -3,10 +3,13 @@ package middleware
 import (
 	"net/http"
 	"strings"
+	"stuudi/internal/repository"
 	"stuudi/model"
+	"stuudi/pkg/database/mariadb"
 	"stuudi/pkg/response"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 func (m *middleware) AuthenticateUser(c *gin.Context) {
@@ -110,6 +113,26 @@ func (m *middleware) AuthenticateELearningUser(c *gin.Context) {
 		c.Abort()
 		return
 	}
+
+	tokenHash := repository.HashToken(token)
+	session, err := m.repo.UserSession.GetUserSessionByTokenHash(mariadb.Connection, tokenHash)
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			response.Error(c, http.StatusUnauthorized, "session expired or invalid", nil)
+			c.Abort()
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "failed to validate session", err)
+		c.Abort()
+		return
+	}
+
+	go func() {
+		db := mariadb.Connection
+		tx := db.Begin()
+		_ = m.repo.UserSession.UpdateLastActivity(tx, session.SessionID)
+		_ = tx.Commit()
+	}()
 
 	elearningUser, err := m.service.ELearningUser.GetELearningUser(model.UserParam{
 		ElearningUserID: userID,

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"stuudi/internal/repository"
 	"stuudi/internal/service"
 	"stuudi/pkg/jwt"
 
@@ -20,11 +21,13 @@ type Interface interface {
 type middleware struct {
 	service *service.Service
 	jwtAuth jwt.Interface
+	repo    *repository.Repository
 }
 
-func Init(service *service.Service, jwtAuth jwt.Interface) Interface {
+func Init(service *service.Service, jwtAuth jwt.Interface, repo *repository.Repository) Interface {
 	return &middleware{
 		service: service,
 		jwtAuth: jwtAuth,
+		repo:    repo,
 	}
 }

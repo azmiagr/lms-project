@@ -22,6 +22,7 @@ type ELearningUser struct {
 	CreatedAt       time.Time  `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt       time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
 
+	UserSession       UserSession       `json:"user_session" gorm:"foreignKey:ElearningUserID;constraint:onDelete:CASCADE"`
 	Team              *Team             `json:"team" gorm:"foreignKey:ElearningUserID"`
 	QuizAttempts      []QuizAttempts    `json:"quiz_attempts" gorm:"foreignKey:ElearningUserID"`
 	ExamAttempts      []ExamAttempt     `json:"exam_attempts" gorm:"foreignKey:ElearningUserID"`

@@ -23,7 +23,7 @@ type Service struct {
 }
 
 func NewService(repo *repository.Repository, bcrypt bcrypt.Interface, jwt jwt.Interface, supabase supabase.Interface) *Service {
-	elearningUserService := NewELearningUserService(repo.ELearningUser, repo.Otp, bcrypt, jwt, repo.School, repo.Team, repo.ExpHistory, repo.Course, repo.TeamMember)
+	elearningUserService := NewELearningUserService(repo.ELearningUser, repo.Otp, bcrypt, jwt, repo.School, repo.Team, repo.ExpHistory, repo.Course, repo.TeamMember, repo.UserSession)
 	return &Service{
 		User:          NewUserService(repo.User, repo.Otp, bcrypt, jwt),
 		ELearningUser: elearningUserService,

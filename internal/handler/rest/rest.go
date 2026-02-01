@@ -47,6 +47,7 @@ func (r *Rest) MountEndpoint() {
 	auth.POST("/register-elearning/verify-otp", r.RegisterElearningVerifyOTP)
 	auth.POST("/register-elearning/complete", r.RegisterElearningUserComplete)
 	auth.POST("/login-elearning", r.Login)
+	auth.POST("/logout-elearning", r.Logout)
 
 	elearning := baseURL.Group("/elearning")
 	elearning.Use(r.middleware.AuthenticateELearningUser)
