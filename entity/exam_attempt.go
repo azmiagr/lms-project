@@ -17,7 +17,6 @@ type ExamAttempt struct {
 	Status                 string     `json:"status" gorm:"type:enum('in_progress','submitted');default:'in_progress'"`
 	StartedAt              time.Time  `json:"started_at" gorm:"type:timestamp;not null"`
 	LiveRemaining          int        `json:"live_remaining" gorm:"type:int;default:3"`
-	TabSwitches            int        `json:"tab_switches" gorm:"type:int;default:0"`
 	IsDisqualified         bool       `json:"is_disqualified" gorm:"type:boolean;default:false"`
 	DisqualifiedAt         *time.Time `json:"disqualified_at" gorm:"type:timestamp"`
 	DisqualificationReason string     `json:"disqualification_reason" gorm:"type:varchar(255)"`
@@ -25,5 +24,6 @@ type ExamAttempt struct {
 	CreatedAt              time.Time  `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt              time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
 
-	Answers []ExamAnswer `json:"answers" gorm:"foreignKey:AttemptID;constraint:onDelete:CASCADE"`
+	Answers     []ExamAnswer `json:"answers" gorm:"foreignKey:AttemptID;constraint:onDelete:CASCADE"`
+	TabSwitches []TabSwitch  `json:"tab_switches" gorm:"foreignKey:AttemptID;constraint:onDelete:CASCADE"`
 }

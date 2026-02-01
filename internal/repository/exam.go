@@ -26,12 +26,13 @@ type IExamRepository interface {
 	UpdateExamAttempt(tx *gorm.DB, attempt *entity.ExamAttempt) error
 	GetUserExamAttempts(tx *gorm.DB, userID uuid.UUID) ([]*entity.ExamAttempt, error)
 	DisqualifyExamAttempt(tx *gorm.DB, attemptID uuid.UUID, reason string) error
-	RecordTabSwitch(tx *gorm.DB, attemptID, userID uuid.UUID) (*entity.ExamAttempt, error)
 	GetExamDashboardMetrics(tx *gorm.DB, examID uuid.UUID) (int64, int64, int64, error)
 	GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*model.LeaderboardItem, error)
 	GetUpcomingExam(tx *gorm.DB) (*entity.Exam, error)
 	GetCourseExam(tx *gorm.DB, courseID uuid.UUID) ([]*entity.Exam, error)
 	GetAllExams(tx *gorm.DB) ([]*entity.Exam, error)
+	GetDisqualifiedParticipants(tx *gorm.DB, examID uuid.UUID) ([]*entity.ExamAttempt, error)
+	GetSuspiciousAttempts(tx *gorm.DB, examID uuid.UUID) ([]*entity.ExamAttempt, error)
 }
 
 type ExamRepository struct {
@@ -177,36 +178,6 @@ func (r *ExamRepository) GetUserExamAttempts(tx *gorm.DB, userID uuid.UUID) ([]*
 	return attempts, err
 }
 
-func (r *ExamRepository) RecordTabSwitch(tx *gorm.DB, attemptID, userID uuid.UUID) (*entity.ExamAttempt, error) {
-	var attempt *entity.ExamAttempt
-	err := tx.Where("attempt_id = ? AND elearning_user_id = ?", attemptID, userID).
-		First(&attempt).Error
-	if err != nil {
-		return nil, err
-	}
-
-	attempt.TabSwitches++
-
-	if attempt.LiveRemaining > 0 {
-		attempt.LiveRemaining--
-	}
-
-	if attempt.LiveRemaining <= 0 && !attempt.IsDisqualified {
-		now := time.Now()
-		reason := "Exceeded maximum tab switches"
-		attempt.IsDisqualified = true
-		attempt.DisqualifiedAt = &now
-		attempt.DisqualificationReason = reason
-	}
-
-	err = tx.Save(attempt).Error
-	if err != nil {
-		return nil, err
-	}
-
-	return attempt, nil
-}
-
 func (r *ExamRepository) DisqualifyExamAttempt(tx *gorm.DB, attemptID uuid.UUID, reason string) error {
 	now := time.Now()
 	zero := 0.0
@@ -244,20 +215,14 @@ func (r *ExamRepository) GetExamDashboardMetrics(tx *gorm.DB, examID uuid.UUID) 
 		return 0, 0, 0, err
 	}
 
-	type SumResult struct {
-		Total int64
-	}
-
-	var result SumResult
-	err = tx.Model(&entity.ExamAttempt{}).
-		Select("COALESCE(SUM(tab_switches), 0) as total").
-		Where("exam_id = ?", examID).
-		Scan(&result).Error
+	err = tx.Model(&entity.TabSwitch{}).
+		Joins("JOIN exam_attempts ON tab_switches.attempt_id = exam_attempts.attempt_id").
+		Where("exam_attempts.exam_id = ?", examID).
+		Count(&cheatingReports).Error
 
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	cheatingReports = result.Total
 
 	return totalParticipants, disqualified, cheatingReports, nil
 }
@@ -275,7 +240,8 @@ func (r *ExamRepository) GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*m
 
 	var results []QueryResult
 	err := tx.Table("exam_attempts as ea").
-		Select("t.name as team_name, MAX(ea.score) as max_score, MIN(TIMESTAMPDIFF(SECOND, ea.started_at, ea.submitted_at)) as duration_seconds, SUM(ea.tab_switches) as total_violence, s.name as school_name, MAX(ea.is_disqualified) as is_disqualified").
+		Select("t.name as team_name, MAX(ea.score) as max_score, MIN(TIMESTAMPDIFF(SECOND, ea.started_at, ea.submitted_at)) as duration_seconds, COUNT(ts.tab_switch_id) as total_violence, s.name as school_name, MAX(ea.is_disqualified) as is_disqualified").
+		Joins("LEFT JOIN tab_switches ts ON ea.attempt_id = ts.attempt_id").
 		Joins("JOIN e_learning_users u ON ea.elearning_user_id = u.elearning_user_id").
 		Joins("JOIN teams t ON u.elearning_user_id = t.elearning_user_id").
 		Joins("JOIN schools s ON u.school_id = s.school_id").
@@ -336,4 +302,28 @@ func (r *ExamRepository) GetAllExams(tx *gorm.DB) ([]*entity.Exam, error) {
 	}
 
 	return exams, nil
+}
+
+func (r *ExamRepository) GetDisqualifiedParticipants(tx *gorm.DB, examID uuid.UUID) ([]*entity.ExamAttempt, error) {
+	var attempts []*entity.ExamAttempt
+	err := tx.Preload("TabSwitches").Where("exam_id = ? AND is_disqualified = ?", examID, true).
+		Find(&attempts).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return attempts, nil
+}
+
+func (r *ExamRepository) GetSuspiciousAttempts(tx *gorm.DB, examID uuid.UUID) ([]*entity.ExamAttempt, error) {
+	var attempts []*entity.ExamAttempt
+	err := tx.Preload("TabSwitches").Where("exam_id = ? AND is_disqualified = ?", examID, false).
+		Find(&attempts).Order("created_at DESC").Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return attempts, nil
 }

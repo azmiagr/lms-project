@@ -341,13 +341,7 @@ func (r *Rest) RecordTabSwitch(c *gin.Context) {
 		return
 	}
 
-	var req model.RecordTabSwitchRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "failed to bind input", err)
-		return
-	}
-
-	result, err := r.service.Exam.RecordTabSwitch(userID, attemptID, &req)
+	result, err := r.service.Exam.RecordTabSwitch(userID, attemptID)
 	if err != nil {
 		response.HandleError(c, err)
 		return
@@ -440,4 +434,36 @@ func (r *Rest) GetAllExams(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "all exams retrieved successfully", result)
+}
+
+func (r *Rest) GetDisqualifiedParticipants(c *gin.Context) {
+	examID, err := uuid.Parse(c.Param("examID"))
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid exam ID", err)
+		return
+	}
+
+	result, err := r.service.Exam.GetDisqualifiedParticipants(examID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "disqualified participants retrieved successfully", result)
+}
+
+func (r *Rest) GetCheatingReport(c *gin.Context) {
+	examID, err := uuid.Parse(c.Param("examID"))
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid exam ID", err)
+		return
+	}
+
+	result, err := r.service.Exam.GetCheatingReport(examID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "cheating report retrieved successfully", result)
 }
