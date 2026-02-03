@@ -1656,11 +1656,6 @@ func (s *ExamService) GetExamParticipants(examID uuid.UUID) ([]*model.GetAllElea
 		return nil, apperrors.InternalServer("failed to get participants")
 	}
 
-	err = tx.Commit().Error
-	if err != nil {
-		return nil, apperrors.InternalServer("failed to commit transaction")
-	}
-
 	var responses []*model.GetAllElearningUserResponse
 	for _, participant := range participants {
 		teamName := ""
@@ -1694,6 +1689,11 @@ func (s *ExamService) GetExamParticipants(examID uuid.UUID) ([]*model.GetAllElea
 			School:          schoolName,
 			TeamMembers:     teamMembers,
 		})
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
 	}
 
 	return responses, nil
