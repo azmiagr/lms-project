@@ -74,7 +74,7 @@ type GetMyProfileResponse struct {
 type GetAllElearningUserResponse struct {
 	ElearningUserID uuid.UUID         `json:"elearning_user_id"`
 	Username        string            `json:"username"`
-	Password        string            `json:"password"`
+	Password        string            `json:"password,omitempty"`
 	TeamName        string            `json:"team_name"`
 	LeaderName      string            `json:"leader_name"`
 	School          string            `json:"school"`

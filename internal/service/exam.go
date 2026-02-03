@@ -35,6 +35,7 @@ type IExamService interface {
 	GetAllExams() ([]*model.GetAllExamsResponse, error)
 	GetDisqualifiedParticipants(examID uuid.UUID) (*model.GetDisqualifiedParticipantsResponse, error)
 	GetCheatingReport(examID uuid.UUID) (*model.GetCheatingReportResponse, error)
+	GetExamParticipants(examID uuid.UUID) ([]*model.GetAllElearningUserResponse, error)
 }
 
 type ExamService struct {
@@ -1634,6 +1635,68 @@ func (s *ExamService) GetCheatingReport(examID uuid.UUID) (*model.GetCheatingRep
 		TotalSuspicious:    len(suspicious),
 		SuspiciousAttempts: suspicious,
 	}, nil
+}
+
+func (s *ExamService) GetExamParticipants(examID uuid.UUID) ([]*model.GetAllElearningUserResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	exam, err := s.examRepo.GetExam(tx, model.ExamParam{
+		ExamID: examID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("exam not found")
+		}
+		return nil, apperrors.InternalServer("failed to get exam")
+	}
+
+	participants, err := s.examRepo.GetExamParticipants(tx, exam.ExamID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get participants")
+	}
+
+	var responses []*model.GetAllElearningUserResponse
+	for _, participant := range participants {
+		teamName := ""
+		var teamMembers []model.MembersResponse
+
+		if participant.Team != nil {
+			teamName = participant.Team.Name
+
+			for _, member := range participant.Team.TeamMembers {
+				teamMembers = append(teamMembers, model.MembersResponse{
+					TeamMemberID: member.TeamMemberID,
+					Name:         member.Name,
+				})
+			}
+		}
+
+		schoolName := ""
+		if participant.SchoolID != nil {
+			school, err := s.schoolRepo.GetSchool(tx, model.SchoolParam{
+				SchoolID: *participant.SchoolID,
+			})
+			if err == nil {
+				schoolName = school.Name
+			}
+		}
+
+		responses = append(responses, &model.GetAllElearningUserResponse{
+			ElearningUserID: participant.ElearningUserID,
+			LeaderName:      participant.FirstName + " " + participant.LastName,
+			TeamName:        teamName,
+			School:          schoolName,
+			TeamMembers:     teamMembers,
+		})
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return responses, nil
 }
 
 func (s *ExamService) getCorrectAnswer(question *entity.Question) []uuid.UUID {
