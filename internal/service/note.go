@@ -154,6 +154,7 @@ func (s *NoteService) UpdateNote(userID, noteID uuid.UUID, req *model.UpdateNote
 		Content:   note.Content,
 		UpdatedAt: note.UpdatedAt,
 	}, nil
+
 }
 
 func (s *NoteService) DeleteNote(userID, noteID uuid.UUID) error {
