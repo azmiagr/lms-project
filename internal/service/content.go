@@ -272,6 +272,16 @@ func (s *ContentService) AddQuizBlock(teacherID, contentID uuid.UUID, param *mod
 		return nil, apperrors.Unauthorized("you're not authorized to add quiz block for this content")
 	}
 
+	if param.QuestionType == "matching" {
+		if len(param.MatchingPairs) < 2 {
+			return nil, apperrors.BadRequest("matching questions require at least 2 pairs")
+		}
+	} else {
+		if len(param.Options) < 2 {
+			return nil, apperrors.BadRequest("questions require at least 2 options")
+		}
+	}
+
 	sequence, err := s.contentBlockRepo.GetNextSequence(tx, contentID)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to get next sequence")
@@ -305,6 +315,70 @@ func (s *ContentService) AddQuizBlock(teacherID, contentID uuid.UUID, param *mod
 	err = s.questionRepo.CreateQuestion(tx, question)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to create question")
+	}
+
+	if param.QuestionType == "matching" {
+		var matchingPairDetails []model.MatchingPairDetails
+
+		for i, pair := range param.MatchingPairs {
+			pairID := uuid.New()
+			leftSide := "left"
+			rightSide := "right"
+
+			leftOption := &entity.Option{
+				OptionID:     uuid.New(),
+				QuestionID:   question.QuestionID,
+				OptionText:   pair.LeftText,
+				IsCorrect:    nil,
+				Side:         &leftSide,
+				MatchingPair: &pairID,
+				Sequence:     i + 1,
+			}
+
+			err = s.optionRepo.CreateOption(tx, leftOption)
+			if err != nil {
+				return nil, apperrors.InternalServer("failed to create left option")
+			}
+
+			rightOption := &entity.Option{
+				OptionID:     uuid.New(),
+				QuestionID:   question.QuestionID,
+				OptionText:   pair.RightText,
+				IsCorrect:    nil,
+				Side:         &rightSide,
+				MatchingPair: &pairID,
+				Sequence:     i + 1,
+			}
+
+			err = s.optionRepo.CreateOption(tx, rightOption)
+			if err != nil {
+				return nil, apperrors.InternalServer("failed to create right option")
+			}
+
+			matchingPairDetails = append(matchingPairDetails, model.MatchingPairDetails{
+				PairID:    pairID,
+				LeftText:  pair.LeftText,
+				RightText: pair.RightText,
+			})
+		}
+
+		err = tx.Commit().Error
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to commit transaction")
+		}
+
+		return &model.QuizBlockResponse{
+			BlockID:  block.ContentBlockID,
+			Type:     block.Type,
+			Sequence: block.Sequence,
+			Question: &model.QuestionDetail{
+				QuestionID:    question.QuestionID,
+				QuestionText:  question.QuestionText,
+				QuestionType:  question.QuestionType,
+				Points:        question.Points,
+				MatchingPairs: matchingPairDetails,
+			},
+		}, nil
 	}
 
 	var optionDetails []model.OptionDetail
@@ -918,16 +992,90 @@ func (s *ContentService) AddQuestionToQuizBlock(teacherID, blockID uuid.UUID, pa
 		return nil, apperrors.Forbidden("you are not teaching this course")
 	}
 
+	if param.QuestionType == "matching" {
+		if len(param.MatchingPairs) < 2 {
+			return nil, apperrors.BadRequest("matching questions require at least 2 pairs")
+		}
+	} else {
+		if len(param.Options) < 2 {
+			return nil, apperrors.BadRequest("questions require at least 2 options")
+		}
+	}
+
+	points := getPointsFromDifficulty(param.Difficulty)
+
 	question := &entity.Question{
 		QuestionID:   uuid.New(),
 		BlockID:      &blockID,
 		QuestionText: param.QuestionText,
 		QuestionType: param.QuestionType,
+		Difficulty:   param.Difficulty,
+		Points:       points,
 	}
 
 	err = s.questionRepo.CreateQuestion(tx, question)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to create question")
+	}
+
+	if param.QuestionType == "matching" {
+		var matchingPairDetails []model.MatchingPairDetails
+
+		for i, pair := range param.MatchingPairs {
+			pairID := uuid.New()
+			leftSide := "left"
+			rightSide := "right"
+
+			leftOption := &entity.Option{
+				OptionID:     uuid.New(),
+				QuestionID:   question.QuestionID,
+				OptionText:   pair.LeftText,
+				IsCorrect:    nil,
+				Side:         &leftSide,
+				MatchingPair: &pairID,
+				Sequence:     i + 1,
+			}
+
+			err = s.optionRepo.CreateOption(tx, leftOption)
+			if err != nil {
+				return nil, apperrors.InternalServer("failed to create left option")
+			}
+
+			rightOption := &entity.Option{
+				OptionID:     uuid.New(),
+				QuestionID:   question.QuestionID,
+				OptionText:   pair.RightText,
+				IsCorrect:    nil,
+				Side:         &rightSide,
+				MatchingPair: &pairID,
+				Sequence:     i + 1,
+			}
+
+			err = s.optionRepo.CreateOption(tx, rightOption)
+			if err != nil {
+				return nil, apperrors.InternalServer("failed to create right option")
+			}
+
+			matchingPairDetails = append(matchingPairDetails, model.MatchingPairDetails{
+				PairID:    pairID,
+				LeftText:  pair.LeftText,
+				RightText: pair.RightText,
+			})
+		}
+
+		err = tx.Commit().Error
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to commit transaction")
+		}
+
+		return &model.AddQuestionResponse{
+			QuestionID:    question.QuestionID,
+			QuestionText:  question.QuestionText,
+			QuestionType:  question.QuestionType,
+			Difficulty:    question.Difficulty,
+			Points:        question.Points,
+			MatchingPairs: matchingPairDetails,
+		}, nil
 	}
 
 	var optionDetail []model.OptionDetail
@@ -956,6 +1104,7 @@ func (s *ContentService) AddQuestionToQuizBlock(teacherID, blockID uuid.UUID, pa
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to commit transaction")
 	}
+
 	return &model.AddQuestionResponse{
 		QuestionID:   question.QuestionID,
 		QuestionText: question.QuestionText,
@@ -1200,34 +1349,67 @@ func (s *ContentService) CheckQuizAnswer(param *model.CheckAnswerRequest) (*mode
 
 	var correctOptionID *uuid.UUID
 	var correctOptionIDs []uuid.UUID
+	var correctPairs []model.MatchingPairRequest
 	var isCorrect bool
 
-	correctOptionsMap := make(map[uuid.UUID]bool)
-	for _, opt := range options {
-		if opt.IsCorrect != nil && *opt.IsCorrect {
-			correctOptionIDs = append(correctOptionIDs, opt.OptionID)
-			correctOptionsMap[opt.OptionID] = true
-
-			id := opt.OptionID
-			correctOptionID = &id
-		}
-	}
-
-	if len(param.SelectedOptionIDs) > 0 {
-		if len(param.SelectedOptionIDs) == len(correctOptionsMap) {
-			matchCount := 0
-			for _, selectedID := range param.SelectedOptionIDs {
-				if correctOptionsMap[selectedID] {
-					matchCount++
+	if question.QuestionType == "matching" {
+		correctPairsMap := make(map[uuid.UUID]uuid.UUID)
+		for _, opt := range options {
+			if opt.Side != nil && *opt.Side == "left" && opt.MatchingPair != nil {
+				for _, rightOpt := range options {
+					if rightOpt.MatchingPair != nil && *rightOpt.MatchingPair == *opt.MatchingPair {
+						if rightOpt.Side != nil && *rightOpt.Side == "right" {
+							correctPairsMap[opt.OptionID] = rightOpt.OptionID
+							correctPairs = append(correctPairs, model.MatchingPairRequest{
+								LeftText:  opt.OptionText,
+								RightText: rightOpt.OptionText,
+							})
+							break
+						}
+					}
 				}
 			}
-			if matchCount == len(correctOptionsMap) {
-				isCorrect = true
+		}
+
+		if len(param.MatchingPairs) == len(correctPairsMap) {
+			allCorrect := true
+			for _, pair := range param.MatchingPairs {
+				correctRightID, exists := correctPairsMap[pair.LeftOptionID]
+				if !exists || correctRightID != pair.RightOptionID {
+					allCorrect = false
+					break
+				}
+			}
+			isCorrect = allCorrect
+		}
+	} else {
+		correctOptionsMap := make(map[uuid.UUID]bool)
+		for _, opt := range options {
+			if opt.IsCorrect != nil && *opt.IsCorrect {
+				correctOptionIDs = append(correctOptionIDs, opt.OptionID)
+				correctOptionsMap[opt.OptionID] = true
+
+				id := opt.OptionID
+				correctOptionID = &id
 			}
 		}
-	} else if param.SelectedOptionID != nil {
-		if correctOptionsMap[*param.SelectedOptionID] {
-			isCorrect = true
+
+		if len(param.SelectedOptionIDs) > 0 {
+			if len(param.SelectedOptionIDs) == len(correctOptionsMap) {
+				matchCount := 0
+				for _, selectedID := range param.SelectedOptionIDs {
+					if correctOptionsMap[selectedID] {
+						matchCount++
+					}
+				}
+				if matchCount == len(correctOptionsMap) {
+					isCorrect = true
+				}
+			}
+		} else if param.SelectedOptionID != nil {
+			if correctOptionsMap[*param.SelectedOptionID] {
+				isCorrect = true
+			}
 		}
 	}
 
@@ -1244,6 +1426,7 @@ func (s *ContentService) CheckQuizAnswer(param *model.CheckAnswerRequest) (*mode
 	if !isCorrect {
 		response.CorrectOptionID = correctOptionID
 		response.CorrectOptionIDs = correctOptionIDs
+		response.CorrectPairs = correctPairs
 	}
 
 	return response, nil
@@ -1299,22 +1482,59 @@ func (s *ContentService) GetContentDetailsForTeacher(contentID, teacherID uuid.U
 		if block.Type == "quiz" {
 			var questionResponses []model.QuestionDetailTeacher
 			for _, q := range block.Questions {
-				var optionResponses []model.OptionDetailTeacher
-				for _, opt := range q.Options {
-					optionResponses = append(optionResponses, model.OptionDetailTeacher{
-						OptionID:   opt.OptionID,
-						OptionText: opt.OptionText,
-						IsCorrect:  *opt.IsCorrect,
+				if q.QuestionType == "matching" {
+					var matchingPairs []model.MatchingPairDetails
+					pairMap := make(map[uuid.UUID]*model.MatchingPairDetails)
+
+					for _, opt := range q.Options {
+						if opt.MatchingPair != nil {
+							pairID := *opt.MatchingPair
+							if _, exists := pairMap[pairID]; !exists {
+								pairMap[pairID] = &model.MatchingPairDetails{
+									PairID: pairID,
+								}
+							}
+
+							if opt.Side != nil && *opt.Side == "left" {
+								pairMap[pairID].LeftText = opt.OptionText
+								pairMap[pairID].LeftOptionID = opt.OptionID
+							} else if opt.Side != nil && *opt.Side == "right" {
+								pairMap[pairID].RightText = opt.OptionText
+								pairMap[pairID].RightOptionID = opt.OptionID
+							}
+						}
+					}
+
+					for _, pair := range pairMap {
+						matchingPairs = append(matchingPairs, *pair)
+					}
+
+					questionResponses = append(questionResponses, model.QuestionDetailTeacher{
+						QuestionID:    q.QuestionID,
+						QuestionText:  q.QuestionText,
+						QuestionType:  q.QuestionType,
+						Points:        q.Points,
+						Explanation:   q.Explanation,
+						MatchingPairs: matchingPairs,
+					})
+				} else {
+					var optionResponses []model.OptionDetailTeacher
+					for _, opt := range q.Options {
+						optionResponses = append(optionResponses, model.OptionDetailTeacher{
+							OptionID:   opt.OptionID,
+							OptionText: opt.OptionText,
+							IsCorrect:  opt.IsCorrect != nil && *opt.IsCorrect,
+						})
+					}
+					questionResponses = append(questionResponses, model.QuestionDetailTeacher{
+						QuestionID:   q.QuestionID,
+						QuestionText: q.QuestionText,
+						QuestionType: q.QuestionType,
+						Points:       q.Points,
+						Explanation:  q.Explanation,
+						Options:      optionResponses,
 					})
 				}
-				questionResponses = append(questionResponses, model.QuestionDetailTeacher{
-					QuestionID:   q.QuestionID,
-					QuestionText: q.QuestionText,
-					QuestionType: q.QuestionType,
-					Points:       q.Points,
-					Explanation:  q.Explanation,
-					Options:      optionResponses,
-				})
 			}
 			blockResp.Questions = questionResponses
 		}
