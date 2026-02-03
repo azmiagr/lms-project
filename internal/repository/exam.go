@@ -33,6 +33,7 @@ type IExamRepository interface {
 	GetAllExams(tx *gorm.DB) ([]*entity.Exam, error)
 	GetDisqualifiedParticipants(tx *gorm.DB, examID uuid.UUID) ([]*entity.ExamAttempt, error)
 	GetSuspiciousAttempts(tx *gorm.DB, examID uuid.UUID) ([]*entity.ExamAttempt, error)
+	GetExamParticipants(tx *gorm.DB, examID uuid.UUID) ([]*entity.ELearningUser, error)
 }
 
 type ExamRepository struct {
@@ -326,4 +327,26 @@ func (r *ExamRepository) GetSuspiciousAttempts(tx *gorm.DB, examID uuid.UUID) ([
 	}
 
 	return attempts, nil
+}
+
+func (r *ExamRepository) GetExamParticipants(tx *gorm.DB, examID uuid.UUID) ([]*entity.ELearningUser, error) {
+	var participants []*entity.ELearningUser
+
+	var exam *entity.Exam
+	err := tx.Where("exam_id = ?", examID).First(&exam).Error
+	if err != nil {
+		return nil, err
+	}
+
+	err = tx.Table("e_learning_users").
+		Select("e_learning_users.*").
+		Joins("JOIN course_enrollment ON e_learning_users.elearning_user_id = course_enrollment.elearning_user_id").
+		Where("course_enrollment.course_id = ?", exam.CourseID).
+		Preload("Team.TeamMembers").
+		Find(&participants).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return participants, nil
 }
