@@ -59,12 +59,6 @@ type MatchingPairRequest struct {
 	RightText string `json:"right_text" binding:"required"`
 }
 
-type MatchingPairDetails struct {
-	PairID    uuid.UUID `json:"pair_id"`
-	LeftText  string    `json:"left_text"`
-	RightText string    `json:"right_text"`
-}
-
 type UpdateQuestionRequest struct {
 	QuestionText  *string               `json:"question_text"`
 	QuestionType  *string               `json:"question_type" binding:"omitempty,oneof=single multiple matching"`

@@ -21,10 +21,11 @@ type AddMediaBlockRequest struct {
 }
 
 type AddQuizBlockRequest struct {
-	Question     string              `json:"question" binding:"required"`
-	QuestionType string              `json:"question_type" binding:"required"`
-	Difficulty   string              `json:"difficulty" binding:"required,oneof=easy medium hard"`
-	Options      []QuizOptionRequest `json:"options" binding:"required,min=2"`
+	Question      string                `json:"question" binding:"required"`
+	QuestionType  string                `json:"question_type" binding:"required"`
+	Difficulty    string                `json:"difficulty" binding:"required,oneof=easy medium hard"`
+	Options       []QuizOptionRequest   `json:"options,omitempty"`
+	MatchingPairs []MatchingPairRequest `json:"matching_pairs,omitempty"`
 }
 
 type QuizOptionRequest struct {
@@ -162,12 +163,21 @@ type BlockDetail struct {
 	Questions   []QuestionDetail `json:"questions,omitempty"`
 }
 type QuestionDetail struct {
-	QuestionID   uuid.UUID      `json:"question_id"`
-	QuestionText string         `json:"question_text"`
-	QuestionType string         `json:"question_type"`
-	Points       int            `json:"points"`
-	Options      []OptionDetail `json:"options"`
+	QuestionID    uuid.UUID             `json:"question_id"`
+	QuestionText  string                `json:"question_text"`
+	QuestionType  string                `json:"question_type"`
+	Points        int                   `json:"points"`
+	Options       []OptionDetail        `json:"options,omitempty"`
+	MatchingPairs []MatchingPairDetails `json:"matching_pairs,omitempty"`
 }
+type MatchingPairDetails struct {
+	PairID        uuid.UUID `json:"pair_id"`
+	LeftText      string    `json:"left_text"`
+	RightText     string    `json:"right_text"`
+	LeftOptionID  uuid.UUID `json:"left_option_id,omitempty"`
+	RightOptionID uuid.UUID `json:"right_option_id,omitempty"`
+}
+
 type OptionDetail struct {
 	OptionID   uuid.UUID `json:"option_id"`
 	OptionText string    `json:"option_text"`
@@ -175,19 +185,21 @@ type OptionDetail struct {
 }
 
 type AddQuestionRequest struct {
-	QuestionText string              `json:"question_text" binding:"required"`
-	QuestionType string              `json:"question_type" binding:"required,oneof=single multiple matching"`
-	Difficulty   string              `json:"difficulty" binding:"required,oneof=easy medium hard"`
-	Options      []QuizOptionRequest `json:"options" binding:"required,min=2"`
+	QuestionText  string                `json:"question_text" binding:"required"`
+	QuestionType  string                `json:"question_type" binding:"required,oneof=single multiple matching"`
+	Difficulty    string                `json:"difficulty" binding:"required,oneof=easy medium hard"`
+	Options       []QuizOptionRequest   `json:"options,omitempty"`
+	MatchingPairs []MatchingPairRequest `json:"matching_pairs,omitempty"`
 }
 
 type AddQuestionResponse struct {
-	QuestionID   uuid.UUID      `json:"question_id"`
-	QuestionText string         `json:"question_text"`
-	QuestionType string         `json:"question_type"`
-	Difficulty   string         `json:"difficulty"`
-	Points       int            `json:"points"`
-	Options      []OptionDetail `json:"options"`
+	QuestionID    uuid.UUID             `json:"question_id"`
+	QuestionText  string                `json:"question_text"`
+	QuestionType  string                `json:"question_type"`
+	Difficulty    string                `json:"difficulty"`
+	Points        int                   `json:"points"`
+	Options       []OptionDetail        `json:"options,omitempty"`
+	MatchingPairs []MatchingPairDetails `json:"matching_pairs,omitempty"`
 }
 
 type MarkCompleteResponse struct {
@@ -228,10 +240,10 @@ type QuizOption struct {
 }
 
 type CheckAnswerRequest struct {
-	QuestionID        uuid.UUID             `json:"question_id" binding:"required"`
-	SelectedOptionID  *uuid.UUID            `json:"selected_option_id"`
-	SelectedOptionIDs []uuid.UUID           `json:"selected_option_ids"`
-	MatchingPairs     []MatchingPairRequest `json:"matching_pairs"`
+	QuestionID        uuid.UUID            `json:"question_id" binding:"required"`
+	SelectedOptionID  *uuid.UUID           `json:"selected_option_id"`
+	SelectedOptionIDs []uuid.UUID          `json:"selected_option_ids"`
+	MatchingPairs     []MatchingPairAnswer `json:"matching_pairs"`
 }
 
 type CheckAnswerResponse struct {
@@ -298,12 +310,13 @@ type ContentBlockTeacher struct {
 	Questions   []QuestionDetailTeacher `json:"questions,omitempty"`
 }
 type QuestionDetailTeacher struct {
-	QuestionID   uuid.UUID             `json:"question_id"`
-	QuestionText string                `json:"question_text"`
-	QuestionType string                `json:"question_type"`
-	Points       int                   `json:"points"`
-	Explanation  *string               `json:"explanation,omitempty"`
-	Options      []OptionDetailTeacher `json:"options"`
+	QuestionID    uuid.UUID             `json:"question_id"`
+	QuestionText  string                `json:"question_text"`
+	QuestionType  string                `json:"question_type"`
+	Points        int                   `json:"points"`
+	Explanation   *string               `json:"explanation,omitempty"`
+	Options       []OptionDetailTeacher `json:"options,omitempty"`
+	MatchingPairs []MatchingPairDetails `json:"matching_pairs,omitempty"`
 }
 type OptionDetailTeacher struct {
 	OptionID   uuid.UUID `json:"option_id"`
