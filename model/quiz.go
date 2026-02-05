@@ -213,5 +213,12 @@ type GetMyQuizAttemptsResponse struct {
 	TimeRemainingMinutes *int       `json:"time_remaining_minutes,omitempty"`
 	TotalQuestions       int        `json:"total_questions"`
 	AnsweredQuestions    int        `json:"answered_questions"`
+	CorrectAnswers       int        `json:"correct_answers"`
 	ProgressPercentage   float64    `json:"progress_percentage"`
+}
+
+type ClearAnswerResponse struct {
+	AttemptID  uuid.UUID `json:"attempt_id"`
+	QuestionID uuid.UUID `json:"question_id"`
+	IsAnswered bool      `json:"is_answered"`
 }

@@ -138,6 +138,7 @@ func (r *Rest) MountEndpoint() {
 	student.PATCH("/notes/:noteID", r.UpdateNote)
 	student.DELETE("/notes/:noteID", r.DeleteNote)
 	student.DELETE("/courses/:courseID/unenroll", r.UnenrollMe)
+	student.DELETE("/quiz-attempts/:attemptID/questions/:questionID", r.ClearAnswer)
 
 	course := baseURL.Group("/courses")
 	course.GET("/browse", r.middleware.OptionalAuthenticateELearningUser, r.BrowseCourses)

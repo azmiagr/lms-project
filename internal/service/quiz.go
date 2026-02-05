@@ -30,6 +30,7 @@ type IQuizService interface {
 	ViewQuizResult(studentID, attemptID uuid.UUID) (*model.ViewQuizResultResponse, error)
 	ResumeQuiz(studentID, contentID uuid.UUID) (*model.ResumeQuizResponse, error)
 	GetMyQuizAttempts(studentID uuid.UUID) ([]*model.GetMyQuizAttemptsResponse, error)
+	ClearAnswer(studentID, attemptID uuid.UUID, questionID uuid.UUID) (*model.ClearAnswerResponse, error)
 }
 
 type QuizService struct {
@@ -1136,6 +1137,13 @@ func (s *QuizService) GetMyQuizAttempts(studentID uuid.UUID) ([]*model.GetMyQuiz
 			progressPercentage = float64(answeredQuestions) / float64(totalQuestions) * 100
 		}
 
+		correctAnswers := 0
+		for _, answer := range answers {
+			if answer.IsCorrect {
+				correctAnswers++
+			}
+		}
+
 		timeElapsedMinutes := int(time.Since(attempt.StartedAt).Minutes())
 		if attempt.FinishedAt != nil {
 			timeElapsedMinutes = int(attempt.FinishedAt.Sub(attempt.StartedAt).Minutes())
@@ -1158,6 +1166,7 @@ func (s *QuizService) GetMyQuizAttempts(studentID uuid.UUID) ([]*model.GetMyQuiz
 			TimeRemainingMinutes: timeRemainingMinutes,
 			TotalQuestions:       totalQuestions,
 			AnsweredQuestions:    answeredQuestions,
+			CorrectAnswers:       correctAnswers,
 			ProgressPercentage:   progressPercentage,
 		})
 
@@ -1169,6 +1178,53 @@ func (s *QuizService) GetMyQuizAttempts(studentID uuid.UUID) ([]*model.GetMyQuiz
 	}
 
 	return responses, nil
+}
+
+func (s *QuizService) ClearAnswer(studentID, attemptID uuid.UUID, questionID uuid.UUID) (*model.ClearAnswerResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	attempt, err := s.quizAttemptsRepo.GetAttempt(tx, attemptID)
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("attempt not found")
+		}
+		return nil, apperrors.InternalServer("failed to get attempt")
+	}
+
+	if attempt.ElearningUserID != studentID {
+		return nil, apperrors.Forbidden("this attempt does not belong to you")
+	}
+
+	if attempt.FinishedAt != nil {
+		return nil, apperrors.BadRequest("quiz attempt already finished")
+	}
+
+	question, err := s.questionRepo.GetQuestion(tx, model.QuestionParam{
+		QuestionID: questionID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("question not found")
+		}
+		return nil, apperrors.InternalServer("failed to get question")
+	}
+
+	err = s.quizAnswerRepo.ClearAnswer(tx, attempt.AttemptID, question.QuestionID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to clear answer")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.ClearAnswerResponse{
+		AttemptID:  attempt.AttemptID,
+		QuestionID: question.QuestionID,
+		IsAnswered: false,
+	}, nil
 }
 
 func getDefaultQuizConfig(contentID uuid.UUID) *entity.QuizConfiguration {
