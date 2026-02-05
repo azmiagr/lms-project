@@ -365,3 +365,7 @@ type TabSwitchDetail struct {
 	SwitchedAt   time.Time `json:"switched_at"`
 	TimeElapsed  string    `json:"time_elapsed"`
 }
+
+type ExamAttemptParam struct {
+	AttemptID uuid.UUID `json:"-"`
+}

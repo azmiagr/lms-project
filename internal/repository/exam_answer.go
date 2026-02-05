@@ -12,6 +12,7 @@ type IExamAnswerRepository interface {
 	UpdateExamAnswer(tx *gorm.DB, answer *entity.ExamAnswer) error
 	GetAnswerByAttemptAndQuestion(tx *gorm.DB, attemptID uuid.UUID, questionID uuid.UUID) (*entity.ExamAnswer, error)
 	GetAnswersByAttemptID(tx *gorm.DB, attemptID uuid.UUID) ([]*entity.ExamAnswer, error)
+	ClearAnswer(tx *gorm.DB, attemptID, questionID uuid.UUID) error
 }
 
 type ExamAnswerRepository struct {
@@ -54,4 +55,12 @@ func (r *ExamAnswerRepository) GetAnswersByAttemptID(tx *gorm.DB, attemptID uuid
 		return nil, err
 	}
 	return answers, nil
+}
+
+func (r *ExamAnswerRepository) ClearAnswer(tx *gorm.DB, attemptID, questionID uuid.UUID) error {
+	err := tx.Where("attempt_id = ? AND question_id = ?", attemptID, questionID).Delete(&entity.ExamAnswer{}).Error
+	if err != nil {
+		return err
+	}
+	return nil
 }
