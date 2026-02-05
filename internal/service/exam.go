@@ -36,6 +36,7 @@ type IExamService interface {
 	GetDisqualifiedParticipants(examID uuid.UUID) (*model.GetDisqualifiedParticipantsResponse, error)
 	GetCheatingReport(examID uuid.UUID) (*model.GetCheatingReportResponse, error)
 	GetExamParticipants(examID uuid.UUID) ([]*model.GetAllElearningUserResponse, error)
+	ClearAnswerExam(studentID, attemptID uuid.UUID, questionID uuid.UUID) (*model.ClearAnswerResponse, error)
 }
 
 type ExamService struct {
@@ -51,9 +52,10 @@ type ExamService struct {
 	examAnswerRepo      repository.IExamAnswerRepository
 	schoolRepo          repository.ISchoolRepository
 	tabSwitchRepo       repository.ITabSwitchRepository
+	examAttemptRepo     repository.IExamAttemptRepository
 }
 
-func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, elearningUserRepo repository.IELearningUserRepository, topicRepo repository.ITopicRepository, contentProgressRepo repository.IContentProgressRepository, contentRepo repository.IContentRepository, examAnswerRepo repository.IExamAnswerRepository, schoolRepo repository.ISchoolRepository, tabSwitchRepo repository.ITabSwitchRepository) IExamService {
+func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, elearningUserRepo repository.IELearningUserRepository, topicRepo repository.ITopicRepository, contentProgressRepo repository.IContentProgressRepository, contentRepo repository.IContentRepository, examAnswerRepo repository.IExamAnswerRepository, schoolRepo repository.ISchoolRepository, tabSwitchRepo repository.ITabSwitchRepository, examAttemptRepo repository.IExamAttemptRepository) IExamService {
 	return &ExamService{
 		db:                  mariadb.Connection,
 		examRepo:            examRepo,
@@ -67,6 +69,7 @@ func NewExamService(examRepo repository.IExamRepository, courseRepo repository.I
 		examAnswerRepo:      examAnswerRepo,
 		schoolRepo:          schoolRepo,
 		tabSwitchRepo:       tabSwitchRepo,
+		examAttemptRepo:     examAttemptRepo,
 	}
 }
 
@@ -1697,6 +1700,55 @@ func (s *ExamService) GetExamParticipants(examID uuid.UUID) ([]*model.GetAllElea
 	}
 
 	return responses, nil
+}
+
+func (s *ExamService) ClearAnswerExam(studentID, attemptID uuid.UUID, questionID uuid.UUID) (*model.ClearAnswerResponse, error) {
+	tx := s.db.Begin()
+	defer tx.Rollback()
+
+	attempt, err := s.examAttemptRepo.GetAttempt(tx, model.ExamAttemptParam{
+		AttemptID: attemptID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("attempt not found")
+		}
+		return nil, apperrors.InternalServer("failed to get attempt")
+	}
+
+	if attempt.ElearningUserID != studentID {
+		return nil, apperrors.Forbidden("this is not your attempt")
+	}
+
+	if attempt.SubmittedAt != nil {
+		return nil, apperrors.BadRequest("attempt already submitted")
+	}
+
+	question, err := s.questionRepo.GetQuestion(tx, model.QuestionParam{
+		QuestionID: questionID,
+	})
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NotFound("question not found")
+		}
+		return nil, apperrors.InternalServer("failed to get question")
+	}
+
+	err = s.examAnswerRepo.ClearAnswer(tx, attempt.AttemptID, question.QuestionID)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to clear answer")
+	}
+
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
+	return &model.ClearAnswerResponse{
+		AttemptID:  attemptID,
+		QuestionID: questionID,
+		IsAnswered: false,
+	}, nil
 }
 
 func (s *ExamService) getCorrectAnswer(question *entity.Question) []uuid.UUID {
