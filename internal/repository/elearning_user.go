@@ -24,6 +24,7 @@ type IELearningUserRepository interface {
 	GetByUsernameOrEmail(tx *gorm.DB, identifier string) (*entity.ELearningUser, error)
 	GetAllElearningUser(tx *gorm.DB) ([]*entity.ELearningUser, error)
 	DeleteELearningUser(tx *gorm.DB, userID uuid.UUID) error
+	RemoveTeacher(tx *gorm.DB, courseID, userID uuid.UUID) error
 }
 
 type ELearningUserRepository struct {
@@ -123,6 +124,17 @@ func (r *ELearningUserRepository) GetUserByNameAndSchool(tx *gorm.DB, firstName,
 
 func (r *ELearningUserRepository) UnenrollUserFromCourse(tx *gorm.DB, userID, courseID uuid.UUID) error {
 	err := tx.Delete(&entity.CourseEnrollment{
+		ElearningUserID: userID,
+		CourseID:        courseID,
+	}).Error
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (r *ELearningUserRepository) RemoveTeacher(tx *gorm.DB, courseID, userID uuid.UUID) error {
+	err := tx.Delete(&entity.CourseTeaching{
 		ElearningUserID: userID,
 		CourseID:        courseID,
 	}).Error

@@ -893,18 +893,30 @@ func (s *ELearningUserService) UnenrollMe(userID uuid.UUID, courseID uuid.UUID) 
 		return apperrors.InternalServer("failed to get course")
 	}
 
-	isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, course.CourseID, userID)
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, course.CourseID, userID)
 	if err != nil {
-		return apperrors.InternalServer("failed to check if user is enrolled in course")
+		return apperrors.InternalServer("failed to check if user is teaching course")
 	}
 
-	if !isEnrolled {
-		return apperrors.BadRequest("user is not enrolled in course")
-	}
+	if isTeaching {
+		err = s.elearningRepo.RemoveTeacher(tx, course.CourseID, userID)
+		if err != nil {
+			return apperrors.InternalServer("failed to remove from teaching")
+		}
+	} else {
+		isEnrolled, err := s.courseRepo.IsUserEnrolled(tx, course.CourseID, userID)
+		if err != nil {
+			return apperrors.InternalServer("failed to check if user is enrolled in course")
+		}
 
-	err = s.elearningRepo.UnenrollUserFromCourse(tx, userID, course.CourseID)
-	if err != nil {
-		return apperrors.InternalServer("failed to unenroll user from course")
+		if !isEnrolled {
+			return apperrors.BadRequest("user is not enrolled or teaching this course")
+		}
+
+		err = s.elearningRepo.UnenrollUserFromCourse(tx, userID, course.CourseID)
+		if err != nil {
+			return apperrors.InternalServer("failed to unenroll user from course")
+		}
 	}
 
 	err = tx.Commit().Error
