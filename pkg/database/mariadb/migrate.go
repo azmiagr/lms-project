@@ -21,6 +21,7 @@ func Migrate(db *gorm.DB) error {
 		&entity.Course{},
 		&entity.Exam{},
 		&entity.CourseEnrollment{},
+		&entity.CourseTeaching{},
 		&entity.Topic{},
 		&entity.Content{},
 		&entity.ContentBlock{},
