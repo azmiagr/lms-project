@@ -28,7 +28,7 @@ type IExamRepository interface {
 	DisqualifyExamAttempt(tx *gorm.DB, attemptID uuid.UUID, reason string) error
 	GetExamDashboardMetrics(tx *gorm.DB, examID uuid.UUID) (int64, int64, int64, error)
 	GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*model.LeaderboardItem, error)
-	GetUpcomingExam(tx *gorm.DB) (*entity.Exam, error)
+	GetUpcomingExam(tx *gorm.DB) ([]*entity.Exam, error)
 	GetCourseExam(tx *gorm.DB, courseID uuid.UUID) ([]*entity.Exam, error)
 	GetAllExams(tx *gorm.DB) ([]*entity.Exam, error)
 	GetDisqualifiedParticipants(tx *gorm.DB, examID uuid.UUID) ([]*entity.ExamAttempt, error)
@@ -100,14 +100,16 @@ func (r *ExamRepository) GetExam(tx *gorm.DB, param model.ExamParam) (*entity.Ex
 	return exam, nil
 }
 
-func (r *ExamRepository) GetUpcomingExam(tx *gorm.DB) (*entity.Exam, error) {
-	var exam *entity.Exam
-	err := tx.Where("start_time > ?", time.Now()).Order("start_time ASC").First(&exam).Error
+func (r *ExamRepository) GetUpcomingExam(tx *gorm.DB) ([]*entity.Exam, error) {
+	var exams []*entity.Exam
+	err := tx.Where("start_time IS NOT NULL AND end_time IS NOT NULL").
+		Order("start_time ASC").
+		Find(&exams).Error
 	if err != nil {
 		return nil, err
 	}
 
-	return exam, nil
+	return exams, nil
 }
 
 func (r *ExamRepository) DeleteExam(tx *gorm.DB, examID uuid.UUID) error {

@@ -284,8 +284,15 @@ type LeaderboardItem struct {
 }
 
 type UpcomingExamResponse struct {
+	PastExams     []ExamSummary `json:"past_exams"`
+	OngoingExams  *ExamSummary  `json:"ongoing_exams"`
+	UpcomingExams []ExamSummary `json:"upcoming_exams"`
+}
+
+type ExamSummary struct {
 	Title   string    `json:"title"`
 	StartAt time.Time `json:"start_at"`
+	Status  string    `json:"status"`
 }
 
 type GetExamDetailsTeacherResponse struct {

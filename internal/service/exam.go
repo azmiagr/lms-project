@@ -1313,10 +1313,16 @@ func (s *ExamService) GetExamDashboard(examID uuid.UUID) (*model.AdminExamDashbo
 }
 
 func (s *ExamService) GetUpcomingExam() (*model.UpcomingExamResponse, error) {
+	var (
+		pastExams     []model.ExamSummary
+		ongoingExams  *model.ExamSummary
+		upcomingExams []model.ExamSummary
+	)
+
 	tx := s.db.Begin()
 	defer tx.Rollback()
 
-	exam, err := s.examRepo.GetUpcomingExam(tx)
+	exams, err := s.examRepo.GetUpcomingExam(tx)
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return nil, apperrors.NotFound("upcoming exam not found")
@@ -1324,9 +1330,48 @@ func (s *ExamService) GetUpcomingExam() (*model.UpcomingExamResponse, error) {
 		return nil, apperrors.InternalServer("failed to get upcoming exam")
 	}
 
+	now := time.Now()
+
+	for _, exam := range exams {
+		summary := model.ExamSummary{
+			Title:   exam.Title,
+			StartAt: *exam.StartTime,
+		}
+
+		if now.After(*exam.EndTime) {
+			summary.Status = "ended"
+			pastExams = append(pastExams, summary)
+		} else if now.After(*exam.StartTime) && now.Before(*exam.EndTime) {
+			summary.Status = "ongoing"
+			if ongoingExams == nil {
+				ongoingExams = &summary
+			}
+		} else {
+			summary.Status = "upcoming"
+			upcomingExams = append(upcomingExams, summary)
+		}
+	}
+
+	if len(pastExams) > 2 {
+		pastExams = pastExams[len(pastExams)-2:]
+	}
+
+	for i, j := 0, len(pastExams)-1; i < j; i, j = i+1, j-1 {
+		pastExams[i], pastExams[j] = pastExams[j], pastExams[i]
+	}
+
+	if len(upcomingExams) > 2 {
+		upcomingExams = upcomingExams[:2]
+	}
+	err = tx.Commit().Error
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to commit transaction")
+	}
+
 	return &model.UpcomingExamResponse{
-		Title:   exam.Title,
-		StartAt: *exam.StartTime,
+		PastExams:     pastExams,
+		OngoingExams:  ongoingExams,
+		UpcomingExams: upcomingExams,
 	}, nil
 }
 
