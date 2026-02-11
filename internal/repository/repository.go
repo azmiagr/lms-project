@@ -28,6 +28,7 @@ type Repository struct {
 	TabSwitch         ITabSwitchRepository
 	UserSession       IUserSessionRepository
 	ExamAttempt       IExamAttemptRepository
+	Notification      INotificationRepository
 }
 
 func NewRepository(db *gorm.DB) *Repository {
@@ -57,5 +58,6 @@ func NewRepository(db *gorm.DB) *Repository {
 		TabSwitch:         NewTabSwitchRepository(db),
 		UserSession:       NewUserSessionRepository(db),
 		ExamAttempt:       NewExamAttemptRepository(db),
+		Notification:      NewNotificationRepository(db),
 	}
 }

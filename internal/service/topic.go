@@ -26,15 +26,17 @@ type TopicService struct {
 	courseRepo          repository.ICourseRepository
 	contentProgressRepo repository.IContentProgressRepository
 	blockContentRepo    repository.IContentBlockRepository
+	notifService        INotificationService
 }
 
-func NewTopicService(topicRepository repository.ITopicRepository, courseRepository repository.ICourseRepository, contentProgressRepository repository.IContentProgressRepository, blockContentRepository repository.IContentBlockRepository) ITopicService {
+func NewTopicService(topicRepository repository.ITopicRepository, courseRepository repository.ICourseRepository, contentProgressRepository repository.IContentProgressRepository, blockContentRepository repository.IContentBlockRepository, notifService INotificationService) ITopicService {
 	return &TopicService{
 		db:                  mariadb.Connection,
 		topicRepo:           topicRepository,
 		courseRepo:          courseRepository,
 		contentProgressRepo: contentProgressRepository,
 		blockContentRepo:    blockContentRepository,
+		notifService:        notifService,
 	}
 }
 
@@ -73,6 +75,10 @@ func (s *TopicService) CreateTopic(teacherID, courseID uuid.UUID, param *model.C
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to commit transaction")
 	}
+
+	go func() {
+		_ = s.notifService.NotifyNewTopic(topic.TopicID, topic.CourseID, param.Title)
+	}()
 
 	return &model.CreateTopicResponse{
 		TopicID:     topic.TopicID,

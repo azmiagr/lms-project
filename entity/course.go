@@ -19,4 +19,5 @@ type Course struct {
 	Topics           []Topic         `json:"topics" gorm:"foreignKey:CourseID;constraint:onDelete:CASCADE"`
 	EnrolledStudents []ELearningUser `gorm:"many2many:course_enrollment;foreignKey:CourseID;joinForeignKey:CourseID;References:ElearningUserID;joinReferences:ElearningUserID;constraint:OnDelete:CASCADE"`
 	Teachers         []ELearningUser `gorm:"many2many:course_teaching;foreignKey:CourseID;joinForeignKey:CourseID;References:ElearningUserID;joinReferences:ElearningUserID;constraint:OnDelete:CASCADE"`
+	Notifications    []Notification  `json:"notifications" gorm:"foreignKey:CourseID;constraint:onDelete:CASCADE"`
 }
