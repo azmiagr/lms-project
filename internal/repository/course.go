@@ -209,11 +209,15 @@ func (r *CourseRepository) GetCourseParticipants(tx *gorm.DB, courseID uuid.UUID
 		Where("course_enrollment.course_id = ?", courseID).
 		Count(&total)
 
-	err := tx.Table("e_learning_users").
+	query := tx.Table("e_learning_users").
 		Joins("JOIN course_enrollment ON e_learning_users.elearning_user_id = course_enrollment.elearning_user_id").
-		Where("course_enrollment.course_id = ?", courseID).
-		Limit(limit).
-		Find(&participants).Error
+		Where("course_enrollment.course_id = ?", courseID)
+
+	if limit > 0 {
+		query = query.Limit(limit)
+	}
+
+	err := query.Find(&participants).Error
 	if err != nil {
 		return nil, 0, err
 	}
