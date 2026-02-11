@@ -50,9 +50,10 @@ type ContentService struct {
 	elearningUserService IELearningUserService
 	elearningUserRepo    repository.IELearningUserRepository
 	quizConfigRepo       repository.IQuizConfigurationRepository
+	notifService         INotificationService
 }
 
-func NewContentService(contentRepo repository.IContentRepository, contentBlockRepo repository.IContentBlockRepository, courseRepo repository.ICourseRepository, topicRepo repository.ITopicRepository, supabase supabase.Interface, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentProgressRepo repository.IContentProgressRepository, elearningUserService IELearningUserService, elearningUserRepo repository.IELearningUserRepository, quizConfigRepo repository.IQuizConfigurationRepository) IContentService {
+func NewContentService(contentRepo repository.IContentRepository, contentBlockRepo repository.IContentBlockRepository, courseRepo repository.ICourseRepository, topicRepo repository.ITopicRepository, supabase supabase.Interface, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentProgressRepo repository.IContentProgressRepository, elearningUserService IELearningUserService, elearningUserRepo repository.IELearningUserRepository, quizConfigRepo repository.IQuizConfigurationRepository, notifService INotificationService) IContentService {
 	return &ContentService{
 		db:                   mariadb.Connection,
 		contentRepo:          contentRepo,
@@ -66,6 +67,7 @@ func NewContentService(contentRepo repository.IContentRepository, contentBlockRe
 		elearningUserService: elearningUserService,
 		elearningUserRepo:    elearningUserRepo,
 		quizConfigRepo:       quizConfigRepo,
+		notifService:         notifService,
 	}
 }
 
@@ -112,6 +114,10 @@ func (s *ContentService) CreateContent(teacherID, topicID uuid.UUID, param *mode
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to commit transaction")
 	}
+
+	go func() {
+		_ = s.notifService.NotifyNewContent(content.ContentID, topic.CourseID, param.Title, param.Type)
+	}()
 
 	return &model.ContentResponse{
 		ContentID: content.ContentID,
