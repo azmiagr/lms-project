@@ -423,37 +423,47 @@ func (s *QuizService) UpdateQuestion(teacherID, questionID uuid.UUID, param *mod
 		return nil, apperrors.InternalServer("failed to get question")
 	}
 
-	var contentID uuid.UUID
+	var courseID uuid.UUID
 	if question.ContentID != nil {
-		contentID = *question.ContentID
+		content, err := s.contentRepo.GetContent(tx, model.ContentParam{ContentID: *question.ContentID})
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to get content")
+		}
+		topic, err := s.topicRepo.GetTopic(tx, model.TopicParam{TopicID: content.TopicID})
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to get topic")
+		}
+		courseID = topic.CourseID
 	} else if question.BlockID != nil {
 		block, err := s.contentBlockRepo.GetContentBlock(tx, model.GetContentBlock{
 			ContentBlockID: *question.BlockID,
 		})
 		if err != nil {
-			if err == gorm.ErrRecordNotFound {
-				return nil, apperrors.NotFound("block not found")
-			}
 			return nil, apperrors.InternalServer("failed to get block")
 		}
-		contentID = block.ContentID
+		content, err := s.contentRepo.GetContent(tx, model.ContentParam{ContentID: block.ContentID})
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to get content")
+		}
+		topic, err := s.topicRepo.GetTopic(tx, model.TopicParam{TopicID: content.TopicID})
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to get topic")
+		}
+		courseID = topic.CourseID
+	} else if question.ExamID != nil {
+		exam, err := s.examRepo.GetExam(tx, model.ExamParam{ExamID: *question.ExamID})
+		if err != nil {
+			if err == gorm.ErrRecordNotFound {
+				return nil, apperrors.NotFound("exam not found")
+			}
+			return nil, apperrors.InternalServer("failed to get exam")
+		}
+		courseID = exam.CourseID
+	} else {
+		return nil, apperrors.BadRequest("question does not belong to any content, block, or exam")
 	}
 
-	content, err := s.contentRepo.GetContent(tx, model.ContentParam{
-		ContentID: contentID,
-	})
-	if err != nil {
-		return nil, apperrors.InternalServer("failed to get content")
-	}
-
-	topic, err := s.topicRepo.GetTopic(tx, model.TopicParam{
-		TopicID: content.TopicID,
-	})
-	if err != nil {
-		return nil, apperrors.InternalServer("failed to get topic")
-	}
-
-	isTeaching, err := s.courseRepo.IsUserTeaching(tx, topic.CourseID, teacherID)
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, courseID, teacherID)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to check teaching status")
 	}
@@ -536,7 +546,6 @@ func (s *QuizService) DeleteQuestion(teacherID, questionID uuid.UUID) error {
 	}
 
 	var courseID uuid.UUID
-
 	if question.ContentID != nil {
 		content, err := s.contentRepo.GetContent(tx, model.ContentParam{ContentID: *question.ContentID})
 		if err != nil {
