@@ -170,7 +170,9 @@ type ExamQuestionWithAnswer struct {
 	QuestionType string           `json:"question_type"`
 	Points       int              `json:"points"`
 	Sequence     int              `json:"sequence"`
-	Options      []ExamOptionView `json:"options"`
+	Options      []ExamOptionView `json:"options,omitempty"`
+	LeftOptions  []MatchingOption `json:"left_options,omitempty"`
+	RightOptions []MatchingOption `json:"right_options,omitempty"`
 	SavedAnswer  []uuid.UUID      `json:"saved_answer"`
 	IsAnswered   bool             `json:"is_answered"`
 }

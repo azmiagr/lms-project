@@ -125,25 +125,52 @@ func (s *QuizService) ResumeQuiz(studentID, contentID uuid.UUID) (*model.ResumeQ
 
 	var questionsWithAnswers []model.QuizQuestionWithAnswer
 	for _, q := range questions {
-		var options []model.OptionDetail
-		for _, opt := range q.Options {
-			options = append(options, model.OptionDetail{
-				OptionID:   opt.OptionID,
-				OptionText: opt.OptionText,
-				Sequence:   opt.Sequence,
-			})
-		}
-
-		answer, isAnswered := answerMap[q.QuestionID]
 		questionWithAnswer := model.QuizQuestionWithAnswer{
 			QuestionID:   q.QuestionID,
 			QuestionText: q.QuestionText,
 			QuestionType: q.QuestionType,
 			Points:       q.Points,
 			Sequence:     q.Sequence,
-			Options:      options,
-			IsAnswered:   isAnswered,
+			IsAnswered:   false,
 		}
+
+		if q.QuestionType == "matching" {
+			var leftOptions []model.MatchingOption
+			var rightOptions []model.MatchingOption
+
+			for _, opt := range q.Options {
+				if opt.Side != nil {
+					switch *opt.Side {
+					case "left":
+						leftOptions = append(leftOptions, model.MatchingOption{
+							OptionID:   opt.OptionID,
+							OptionText: opt.OptionText,
+						})
+					case "right":
+						rightOptions = append(rightOptions, model.MatchingOption{
+							OptionID:   opt.OptionID,
+							OptionText: opt.OptionText,
+						})
+					}
+				}
+			}
+
+			questionWithAnswer.LeftOptions = leftOptions
+			questionWithAnswer.RightOptions = rightOptions
+		} else {
+			var options []model.OptionDetail
+			for _, opt := range q.Options {
+				options = append(options, model.OptionDetail{
+					OptionID:   opt.OptionID,
+					OptionText: opt.OptionText,
+					Sequence:   opt.Sequence,
+				})
+			}
+			questionWithAnswer.Options = options
+		}
+
+		answer, isAnswered := answerMap[q.QuestionID]
+		questionWithAnswer.IsAnswered = isAnswered
 
 		if isAnswered {
 			var savedAnswer []uuid.UUID
