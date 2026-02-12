@@ -225,12 +225,14 @@ type QuizSettings struct {
 }
 
 type QuizQuestion struct {
-	QuestionID uuid.UUID    `json:"question_id"`
-	Text       string       `json:"text"`
-	Type       string       `json:"type"`
-	Points     int          `json:"points"`
-	Difficulty string       `json:"difficulty"`
-	Options    []QuizOption `json:"options"`
+	QuestionID   uuid.UUID        `json:"question_id"`
+	Text         string           `json:"text"`
+	Type         string           `json:"type"`
+	Points       int              `json:"points"`
+	Difficulty   string           `json:"difficulty"`
+	Options      []QuizOption     `json:"options,omitempty"`
+	LeftOptions  []MatchingOption `json:"left_options,omitempty"`
+	RightOptions []MatchingOption `json:"right_options,omitempty"`
 }
 
 type QuizOption struct {
@@ -266,14 +268,16 @@ type ResumeQuizResponse struct {
 }
 
 type QuizQuestionWithAnswer struct {
-	QuestionID   uuid.UUID      `json:"question_id"`
-	QuestionText string         `json:"question_text"`
-	QuestionType string         `json:"question_type"`
-	Points       int            `json:"points"`
-	Sequence     int            `json:"sequence"`
-	Options      []OptionDetail `json:"options,omitempty"`
-	SavedAnswer  []uuid.UUID    `json:"saved_answer,omitempty"`
-	IsAnswered   bool           `json:"is_answered"`
+	QuestionID   uuid.UUID        `json:"question_id"`
+	QuestionText string           `json:"question_text"`
+	QuestionType string           `json:"question_type"`
+	Points       int              `json:"points"`
+	Sequence     int              `json:"sequence"`
+	Options      []OptionDetail   `json:"options,omitempty"`
+	LeftOptions  []MatchingOption `json:"left_options,omitempty"`
+	RightOptions []MatchingOption `json:"right_options,omitempty"`
+	SavedAnswer  []uuid.UUID      `json:"saved_answer,omitempty"`
+	IsAnswered   bool             `json:"is_answered"`
 }
 
 type QuizQuestionDetail struct {

@@ -787,36 +787,60 @@ func (s *ExamService) ResumeExam(studentID uuid.UUID, examID uuid.UUID) (*model.
 
 	questionViews := make([]model.ExamQuestionWithAnswer, 0)
 	for i, q := range questions {
-		optionViews := make([]model.ExamOptionView, 0)
-		for _, opt := range q.Options {
-			optionViews = append(optionViews, model.ExamOptionView{
-				OptionID:     opt.OptionID,
-				OptionText:   opt.OptionText,
-				Side:         opt.Side,
-				MatchingPair: opt.MatchingPair,
-				Sequence:     opt.Sequence,
-			})
-		}
-
-		var savedAnswer []uuid.UUID
-		isAnswered := false
-		if answer, exists := answerMap[q.QuestionID]; exists {
-			if answer.SelectedOptions != nil {
-				json.Unmarshal([]byte(*answer.SelectedOptions), &savedAnswer)
-				isAnswered = len(savedAnswer) > 0
-			}
-		}
-
-		questionViews = append(questionViews, model.ExamQuestionWithAnswer{
+		questionView := model.ExamQuestionWithAnswer{
 			QuestionID:   q.QuestionID,
 			QuestionText: q.QuestionText,
 			QuestionType: q.QuestionType,
 			Points:       q.Points,
 			Sequence:     i + 1,
-			Options:      optionViews,
-			SavedAnswer:  savedAnswer,
-			IsAnswered:   isAnswered,
-		})
+			IsAnswered:   false,
+		}
+
+		if q.QuestionType == "matching" {
+			var leftOptions []model.MatchingOption
+			var rightOptions []model.MatchingOption
+
+			for _, opt := range q.Options {
+				if opt.Side != nil {
+					switch *opt.Side {
+					case "left":
+						leftOptions = append(leftOptions, model.MatchingOption{
+							OptionID:   opt.OptionID,
+							OptionText: opt.OptionText,
+						})
+					case "right":
+						rightOptions = append(rightOptions, model.MatchingOption{
+							OptionID:   opt.OptionID,
+							OptionText: opt.OptionText,
+						})
+					}
+				}
+			}
+
+			questionView.LeftOptions = leftOptions
+			questionView.RightOptions = rightOptions
+		} else {
+			optionViews := make([]model.ExamOptionView, 0)
+			for _, opt := range q.Options {
+				optionViews = append(optionViews, model.ExamOptionView{
+					OptionID:   opt.OptionID,
+					OptionText: opt.OptionText,
+					Sequence:   opt.Sequence,
+				})
+			}
+			questionView.Options = optionViews
+		}
+
+		var savedAnswer []uuid.UUID
+		if answer, exists := answerMap[q.QuestionID]; exists {
+			if answer.SelectedOptions != nil {
+				json.Unmarshal([]byte(*answer.SelectedOptions), &savedAnswer)
+				questionView.IsAnswered = len(savedAnswer) > 0
+			}
+		}
+		questionView.SavedAnswer = savedAnswer
+
+		questionViews = append(questionViews, questionView)
 	}
 
 	endsAt := attempt.StartedAt.Add(time.Duration(exam.Duration) * time.Minute)

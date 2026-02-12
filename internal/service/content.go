@@ -1289,26 +1289,54 @@ func (s *ContentService) GetQuizDetails(teacherID, contentID uuid.UUID) (*model.
 
 	var quizQuestions []model.QuizQuestion
 	for _, q := range questions {
-		var options []model.QuizOption
-		for _, o := range q.Options {
-			isCorrect := false
-			if o.IsCorrect != nil {
-				isCorrect = *o.IsCorrect
-			}
-			options = append(options, model.QuizOption{
-				OptionID:  o.OptionID,
-				Text:      o.OptionText,
-				IsCorrect: isCorrect,
-			})
-		}
-		quizQuestions = append(quizQuestions, model.QuizQuestion{
+		quizQuestion := model.QuizQuestion{
 			QuestionID: q.QuestionID,
 			Text:       q.QuestionText,
 			Type:       q.QuestionType,
 			Points:     q.Points,
 			Difficulty: q.Difficulty,
-			Options:    options,
-		})
+		}
+
+		if q.QuestionType == "matching" {
+			var leftOptions []model.MatchingOption
+			var rightOptions []model.MatchingOption
+
+			for _, o := range q.Options {
+				if o.Side != nil {
+					switch *o.Side {
+					case "left":
+						leftOptions = append(leftOptions, model.MatchingOption{
+							OptionID:   o.OptionID,
+							OptionText: o.OptionText,
+						})
+					case "right":
+						rightOptions = append(rightOptions, model.MatchingOption{
+							OptionID:   o.OptionID,
+							OptionText: o.OptionText,
+						})
+					}
+				}
+			}
+
+			quizQuestion.LeftOptions = leftOptions
+			quizQuestion.RightOptions = rightOptions
+		} else {
+			var options []model.QuizOption
+			for _, o := range q.Options {
+				isCorrect := false
+				if o.IsCorrect != nil {
+					isCorrect = *o.IsCorrect
+				}
+				options = append(options, model.QuizOption{
+					OptionID:  o.OptionID,
+					Text:      o.OptionText,
+					IsCorrect: isCorrect,
+				})
+			}
+			quizQuestion.Options = options
+		}
+
+		quizQuestions = append(quizQuestions, quizQuestion)
 	}
 
 	settings := model.QuizSettings{}
