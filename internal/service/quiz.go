@@ -47,9 +47,10 @@ type QuizService struct {
 	quizAnswerRepo       repository.IQuizAnswerRepository
 	contentProgressRepo  repository.IContentProgressRepository
 	elearningUserService IELearningUserService
+	examRepo             repository.IExamRepository
 }
 
-func NewQuizService(quizConfigRepo repository.IQuizConfigurationRepository, contentRepo repository.IContentRepository, topicRepo repository.ITopicRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentBlockRepo repository.IContentBlockRepository, quizAttemptsRepo repository.IQuizAttemptsRepository, elearningUserRepo repository.IELearningUserRepository, quizAnswerRepo repository.IQuizAnswerRepository, contentProgressRepo repository.IContentProgressRepository, elearningUserService IELearningUserService) IQuizService {
+func NewQuizService(quizConfigRepo repository.IQuizConfigurationRepository, contentRepo repository.IContentRepository, topicRepo repository.ITopicRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentBlockRepo repository.IContentBlockRepository, quizAttemptsRepo repository.IQuizAttemptsRepository, elearningUserRepo repository.IELearningUserRepository, quizAnswerRepo repository.IQuizAnswerRepository, contentProgressRepo repository.IContentProgressRepository, elearningUserService IELearningUserService, examRepo repository.IExamRepository) IQuizService {
 	return &QuizService{
 		db:                   mariadb.Connection,
 		quizConfigRepo:       quizConfigRepo,
@@ -64,6 +65,7 @@ func NewQuizService(quizConfigRepo repository.IQuizConfigurationRepository, cont
 		quizAnswerRepo:       quizAnswerRepo,
 		contentProgressRepo:  contentProgressRepo,
 		elearningUserService: elearningUserService,
+		examRepo:             examRepo,
 	}
 }
 
@@ -533,9 +535,18 @@ func (s *QuizService) DeleteQuestion(teacherID, questionID uuid.UUID) error {
 		return apperrors.InternalServer("failed to get question")
 	}
 
-	var contentID uuid.UUID
+	var courseID uuid.UUID
+
 	if question.ContentID != nil {
-		contentID = *question.ContentID
+		content, err := s.contentRepo.GetContent(tx, model.ContentParam{ContentID: *question.ContentID})
+		if err != nil {
+			return apperrors.InternalServer("failed to get content")
+		}
+		topic, err := s.topicRepo.GetTopic(tx, model.TopicParam{TopicID: content.TopicID})
+		if err != nil {
+			return apperrors.InternalServer("failed to get topic")
+		}
+		courseID = topic.CourseID
 	} else if question.BlockID != nil {
 		block, err := s.contentBlockRepo.GetContentBlock(tx, model.GetContentBlock{
 			ContentBlockID: *question.BlockID,
@@ -543,18 +554,29 @@ func (s *QuizService) DeleteQuestion(teacherID, questionID uuid.UUID) error {
 		if err != nil {
 			return apperrors.InternalServer("failed to get block")
 		}
-		contentID = block.ContentID
-	}
-	content, err := s.contentRepo.GetContent(tx, model.ContentParam{ContentID: contentID})
-	if err != nil {
-		return apperrors.InternalServer("failed to get content")
-	}
-	topic, err := s.topicRepo.GetTopic(tx, model.TopicParam{TopicID: content.TopicID})
-	if err != nil {
-		return apperrors.InternalServer("failed to get topic")
+		content, err := s.contentRepo.GetContent(tx, model.ContentParam{ContentID: block.ContentID})
+		if err != nil {
+			return apperrors.InternalServer("failed to get content")
+		}
+		topic, err := s.topicRepo.GetTopic(tx, model.TopicParam{TopicID: content.TopicID})
+		if err != nil {
+			return apperrors.InternalServer("failed to get topic")
+		}
+		courseID = topic.CourseID
+	} else if question.ExamID != nil {
+		exam, err := s.examRepo.GetExam(tx, model.ExamParam{ExamID: *question.ExamID})
+		if err != nil {
+			if err == gorm.ErrRecordNotFound {
+				return apperrors.NotFound("exam not found")
+			}
+			return apperrors.InternalServer("failed to get exam")
+		}
+		courseID = exam.CourseID
+	} else {
+		return apperrors.BadRequest("question does not belong to any content, block, or exam")
 	}
 
-	isTeaching, err := s.courseRepo.IsUserTeaching(tx, topic.CourseID, teacherID)
+	isTeaching, err := s.courseRepo.IsUserTeaching(tx, courseID, teacherID)
 	if err != nil {
 		return apperrors.InternalServer("failed to check teaching status")
 	}
