@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"fmt"
 	"stuudi/entity"
 	"stuudi/model"
 	"stuudi/pkg/constant"
@@ -145,11 +146,31 @@ func (r *ELearningUserRepository) RemoveTeacher(tx *gorm.DB, courseID, userID uu
 }
 
 func (r *ELearningUserRepository) GetNextUserSequence(tx *gorm.DB) (int, error) {
-	var count int64
+	var maxUsername string
 	err := tx.Model(&entity.ELearningUser{}).
-		Where("role_id = ?", constant.RoleStudent).
-		Count(&count).Error
-	return int(count) + 1, err
+		Where("role_id = ? AND username LIKE 'STU%'", constant.RoleStudent).
+		Select("MAX(username)").
+		Scan(&maxUsername).Error
+
+	if err != nil {
+		return 0, err
+	}
+
+	if maxUsername == "" {
+		return 1, nil
+	}
+
+	var currentSequence int
+	_, err = fmt.Sscanf(maxUsername, "STU%d", &currentSequence)
+	if err != nil {
+		var count int64
+		err = tx.Model(&entity.ELearningUser{}).
+			Where("role_id = ?", constant.RoleStudent).
+			Count(&count).Error
+		return int(count) + 1, err
+	}
+
+	return currentSequence + 1, nil
 }
 
 func (r *ELearningUserRepository) GetByUsernameOrEmail(tx *gorm.DB, identifier string) (*entity.ELearningUser, error) {
