@@ -1029,6 +1029,11 @@ func (s *ELearningUserService) parseCSV(file io.Reader) ([]*model.AddParticipant
 
 	content = bytes.TrimPrefix(content, []byte("\xEF\xBB\xBF"))
 
+	lines := bytes.SplitN(content, []byte("\n"), 2)
+	lines[0] = bytes.ReplaceAll(lines[0], []byte("\""), []byte(""))
+	lines[0] = bytes.ReplaceAll(lines[0], []byte("'"), []byte(""))
+	content = bytes.Join(lines, []byte("\n"))
+
 	reader := csv.NewReader(bytes.NewReader(content))
 	reader.LazyQuotes = true
 
