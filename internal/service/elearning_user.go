@@ -1037,7 +1037,7 @@ func (s *ELearningUserService) parseCSV(file io.Reader) ([]*model.AddParticipant
 		return nil, err
 	}
 
-	if len(header) == 1 && strings.Contains(header[0], ";") {
+	if len(header) != 5 {
 		reader = csv.NewReader(bytes.NewReader(content))
 		reader.LazyQuotes = true
 		reader.Comma = ';'
