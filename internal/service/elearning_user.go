@@ -1022,6 +1022,7 @@ func (s *ELearningUserService) DeleteELearningUser(userID uuid.UUID) error {
 
 func (s *ELearningUserService) parseCSV(file io.Reader) ([]*model.AddParticipantRequest, error) {
 	reader := csv.NewReader(file)
+	reader.LazyQuotes = true
 
 	header, err := reader.Read()
 	if err != nil {
@@ -1032,6 +1033,7 @@ func (s *ELearningUserService) parseCSV(file io.Reader) ([]*model.AddParticipant
 		if seeker, ok := file.(io.ReadSeeker); ok {
 			seeker.Seek(0, 0)
 			reader = csv.NewReader(file)
+			reader.LazyQuotes = true
 			reader.Comma = ';'
 			header, _ = reader.Read()
 		}
