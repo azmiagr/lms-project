@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"encoding/csv"
 	"fmt"
 	"io"
@@ -1021,7 +1022,14 @@ func (s *ELearningUserService) DeleteELearningUser(userID uuid.UUID) error {
 }
 
 func (s *ELearningUserService) parseCSV(file io.Reader) ([]*model.AddParticipantRequest, error) {
-	reader := csv.NewReader(file)
+	content, err := io.ReadAll(file)
+	if err != nil {
+		return nil, err
+	}
+
+	content = bytes.TrimPrefix(content, []byte("\xEF\xBB\xBF"))
+
+	reader := csv.NewReader(bytes.NewReader(content))
 	reader.LazyQuotes = true
 
 	header, err := reader.Read()
@@ -1030,17 +1038,10 @@ func (s *ELearningUserService) parseCSV(file io.Reader) ([]*model.AddParticipant
 	}
 
 	if len(header) == 1 && strings.Contains(header[0], ";") {
-		if seeker, ok := file.(io.ReadSeeker); ok {
-			seeker.Seek(0, 0)
-			reader = csv.NewReader(file)
-			reader.LazyQuotes = true
-			reader.Comma = ';'
-			header, _ = reader.Read()
-		}
-	}
-
-	if len(header) > 0 {
-		header[0] = strings.TrimPrefix(header[0], "\xEF\xBB\xBF")
+		reader = csv.NewReader(bytes.NewReader(content))
+		reader.LazyQuotes = true
+		reader.Comma = ';'
+		header, _ = reader.Read()
 	}
 
 	expectedHeader := []string{"Asal Sekolah", "Nama Tim", "Nama Ketua", "Nama Anggota 1", "Nama Anggota 2"}
