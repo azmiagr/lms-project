@@ -1028,14 +1028,11 @@ func (s *ELearningUserService) parseCSV(file io.Reader) ([]*model.AddParticipant
 	}
 
 	content = bytes.TrimPrefix(content, []byte("\xEF\xBB\xBF"))
-
-	lines := bytes.SplitN(content, []byte("\n"), 2)
-	lines[0] = bytes.ReplaceAll(lines[0], []byte("\""), []byte(""))
-	lines[0] = bytes.ReplaceAll(lines[0], []byte("'"), []byte(""))
-	content = bytes.Join(lines, []byte("\n"))
+	content = bytes.ReplaceAll(content, []byte("\""), []byte(""))
 
 	reader := csv.NewReader(bytes.NewReader(content))
 	reader.LazyQuotes = true
+	reader.FieldsPerRecord = -1
 
 	header, err := reader.Read()
 	if err != nil {
@@ -1045,6 +1042,7 @@ func (s *ELearningUserService) parseCSV(file io.Reader) ([]*model.AddParticipant
 	if len(header) != 5 {
 		reader = csv.NewReader(bytes.NewReader(content))
 		reader.LazyQuotes = true
+		reader.FieldsPerRecord = -1
 		reader.Comma = ';'
 		header, _ = reader.Read()
 	}
