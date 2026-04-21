@@ -3,11 +3,13 @@ package service
 import (
 	"encoding/json"
 	"math/rand"
+	"mime/multipart"
 	"stuudi/entity"
 	"stuudi/internal/repository"
 	"stuudi/model"
 	"stuudi/pkg/database/mariadb"
 	apperrors "stuudi/pkg/errors"
+	"stuudi/pkg/supabase"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,7 +18,7 @@ import (
 
 type IExamService interface {
 	CreateExam(teacherID, courseID uuid.UUID, param *model.CreateExamRequest) (*model.ExamResponse, error)
-	AddQuestionToExam(teacherID, examID uuid.UUID, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error)
+	AddQuestionToExam(teacherID, examID uuid.UUID, file *multipart.FileHeader, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error)
 	UpdateExam(teacherID, examID uuid.UUID, param *model.UpdateExamRequest) (*model.ExamResponse, error)
 	DeleteExam(teacherID, examID uuid.UUID) error
 	ViewExamResults(teacherID, examID uuid.UUID) (*model.ViewExamResultsResponse, error)
@@ -53,9 +55,10 @@ type ExamService struct {
 	schoolRepo          repository.ISchoolRepository
 	tabSwitchRepo       repository.ITabSwitchRepository
 	examAttemptRepo     repository.IExamAttemptRepository
+	supabase            supabase.Interface
 }
 
-func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, elearningUserRepo repository.IELearningUserRepository, topicRepo repository.ITopicRepository, contentProgressRepo repository.IContentProgressRepository, contentRepo repository.IContentRepository, examAnswerRepo repository.IExamAnswerRepository, schoolRepo repository.ISchoolRepository, tabSwitchRepo repository.ITabSwitchRepository, examAttemptRepo repository.IExamAttemptRepository) IExamService {
+func NewExamService(examRepo repository.IExamRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, elearningUserRepo repository.IELearningUserRepository, topicRepo repository.ITopicRepository, contentProgressRepo repository.IContentProgressRepository, contentRepo repository.IContentRepository, examAnswerRepo repository.IExamAnswerRepository, schoolRepo repository.ISchoolRepository, tabSwitchRepo repository.ITabSwitchRepository, examAttemptRepo repository.IExamAttemptRepository, supabase supabase.Interface) IExamService {
 	return &ExamService{
 		db:                  mariadb.Connection,
 		examRepo:            examRepo,
@@ -70,6 +73,7 @@ func NewExamService(examRepo repository.IExamRepository, courseRepo repository.I
 		schoolRepo:          schoolRepo,
 		tabSwitchRepo:       tabSwitchRepo,
 		examAttemptRepo:     examAttemptRepo,
+		supabase:            supabase,
 	}
 }
 
@@ -159,7 +163,7 @@ func (s *ExamService) CreateExam(teacherID, courseID uuid.UUID, param *model.Cre
 	}, nil
 }
 
-func (s *ExamService) AddQuestionToExam(teacherID, examID uuid.UUID, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
+func (s *ExamService) AddQuestionToExam(teacherID, examID uuid.UUID, file *multipart.FileHeader, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
 	tx := s.db.Begin()
 	defer tx.Rollback()
 
@@ -197,6 +201,15 @@ func (s *ExamService) AddQuestionToExam(teacherID, examID uuid.UUID, param *mode
 	existingQuestions, _ := s.questionRepo.GetQuestionByExamID(tx, examID)
 	sequence := len(existingQuestions) + 1
 
+	var imageURL *string
+	if file != nil {
+		uploadedURL, err := s.supabase.UploadFile(file)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to upload image")
+		}
+		imageURL = &uploadedURL
+	}
+
 	question := &entity.Question{
 		QuestionID:   uuid.New(),
 		ExamID:       &examID,
@@ -205,11 +218,15 @@ func (s *ExamService) AddQuestionToExam(teacherID, examID uuid.UUID, param *mode
 		Difficulty:   param.Difficulty,
 		Points:       points,
 		Explanation:  param.Explanation,
+		ImageURL:     imageURL,
 		Sequence:     sequence,
 	}
 
 	err = s.questionRepo.CreateQuestion(tx, question)
 	if err != nil {
+		if imageURL != nil {
+			_ = s.supabase.DeleteFile(*imageURL)
+		}
 		return nil, apperrors.InternalServer("failed to create question")
 	}
 
@@ -638,6 +655,7 @@ func (s *ExamService) StartExamAttempt(studentID, examID uuid.UUID) (*model.Star
 			QuestionText: q.QuestionText,
 			QuestionType: q.QuestionType,
 			Points:       q.Points,
+			ImageURL:     q.ImageURL,
 			Sequence:     i + 1,
 			Options:      optionViews,
 		})
@@ -792,6 +810,7 @@ func (s *ExamService) ResumeExam(studentID uuid.UUID, examID uuid.UUID) (*model.
 			QuestionText: q.QuestionText,
 			QuestionType: q.QuestionType,
 			Points:       q.Points,
+			ImageURL:     q.ImageURL,
 			Sequence:     i + 1,
 			IsAnswered:   false,
 		}
@@ -937,6 +956,7 @@ func (s *ExamService) SubmitExamFinal(studentID, attemptID uuid.UUID) (*model.Su
 				QuestionText: question.QuestionText,
 				QuestionType: question.QuestionType,
 				Points:       question.Points,
+				ImageURL:     question.ImageURL,
 				IsCorrect:    false,
 				PointsEarned: 0,
 			})
@@ -954,6 +974,7 @@ func (s *ExamService) SubmitExamFinal(studentID, attemptID uuid.UUID) (*model.Su
 			QuestionText: question.QuestionText,
 			QuestionType: question.QuestionType,
 			Points:       question.Points,
+			ImageURL:     question.ImageURL,
 			IsCorrect:    isCorrect,
 			PointsEarned: points,
 		})
@@ -1052,10 +1073,7 @@ func (s *ExamService) ViewExamResult(studentID, attemptID uuid.UUID) (*model.Vie
 			if answer.SelectedOptions != nil {
 				json.Unmarshal([]byte(*answer.SelectedOptions), &yourAnswer)
 			}
-			isCorrect = answer.IsCorrect
-			if isCorrect {
-				pointsEarned = float64(question.Points)
-			}
+			isCorrect, pointsEarned = s.gradeQuestion(question, answer)
 			earnedPoints += pointsEarned
 		}
 
@@ -1082,6 +1100,7 @@ func (s *ExamService) ViewExamResult(studentID, attemptID uuid.UUID) (*model.Vie
 			QuestionText:  question.QuestionText,
 			QuestionType:  question.QuestionType,
 			Points:        question.Points,
+			ImageURL:      question.ImageURL,
 			PointsEarned:  pointsEarned,
 			IsCorrect:     isCorrect,
 			YourAnswer:    yourAnswer,
@@ -1507,6 +1526,7 @@ func (s *ExamService) GetExamDetailsForTeacher(teacherID, examID uuid.UUID) (*mo
 			QuestionType: q.QuestionType,
 			Difficulty:   q.Difficulty,
 			Points:       q.Points,
+			ImageURL:     q.ImageURL,
 			Sequence:     q.Sequence,
 			Explanation:  q.Explanation,
 			Options:      options,
@@ -1856,7 +1876,9 @@ func (s *ExamService) gradeQuestion(question *entity.Question, answer *entity.Ex
 	}
 
 	var selectedOptions []uuid.UUID
-	json.Unmarshal([]byte(*answer.SelectedOptions), &selectedOptions)
+	if err := json.Unmarshal([]byte(*answer.SelectedOptions), &selectedOptions); err != nil {
+		return false, -1
+	}
 
 	if len(selectedOptions) == 0 {
 		return false, 0
@@ -1870,12 +1892,16 @@ func (s *ExamService) gradeQuestion(question *entity.Question, answer *entity.Ex
 	case "matching":
 		return s.gradeMatching(question, selectedOptions)
 	default:
-		return false, 0
+		return false, -1
 	}
 }
 func (s *ExamService) gradeSingleChoice(question *entity.Question, selectedOptions []uuid.UUID) (bool, float64) {
-	if len(selectedOptions) != 1 {
+	if len(selectedOptions) == 0 {
 		return false, 0
+	}
+
+	if len(selectedOptions) != 1 {
+		return false, -1
 	}
 
 	selectedID := selectedOptions[0]
@@ -1884,9 +1910,13 @@ func (s *ExamService) gradeSingleChoice(question *entity.Question, selectedOptio
 			return true, float64(question.Points)
 		}
 	}
-	return false, 0
+	return false, -1
 }
 func (s *ExamService) gradeMultipleChoice(question *entity.Question, selectedOptions []uuid.UUID) (bool, float64) {
+	if len(selectedOptions) == 0 {
+		return false, 0
+	}
+
 	correctOptions := make(map[uuid.UUID]bool)
 	for _, option := range question.Options {
 		if *option.IsCorrect {
@@ -1895,20 +1925,24 @@ func (s *ExamService) gradeMultipleChoice(question *entity.Question, selectedOpt
 	}
 
 	if len(selectedOptions) != len(correctOptions) {
-		return false, 0
+		return false, -1
 	}
 
 	for _, selectedID := range selectedOptions {
 		if !correctOptions[selectedID] {
-			return false, 0
+			return false, -1
 		}
 	}
 
 	return true, float64(question.Points)
 }
 func (s *ExamService) gradeMatching(question *entity.Question, selectedOptions []uuid.UUID) (bool, float64) {
-	if len(selectedOptions)%2 != 0 {
+	if len(selectedOptions) == 0 {
 		return false, 0
+	}
+
+	if len(selectedOptions)%2 != 0 {
+		return false, -1
 	}
 
 	correctPairs := make(map[uuid.UUID]uuid.UUID)
@@ -1924,24 +1958,20 @@ func (s *ExamService) gradeMatching(question *entity.Question, selectedOptions [
 		}
 	}
 
-	correctCount := 0
-	totalPairs := len(selectedOptions) / 2
-
 	for i := 0; i < len(selectedOptions); i += 2 {
 		leftID := selectedOptions[i]
 		rightID := selectedOptions[i+1]
 
-		if correctRight, exists := correctPairs[leftID]; exists && correctRight == rightID {
-			correctCount++
+		if correctRight, exists := correctPairs[leftID]; !exists || correctRight != rightID {
+			return false, -1
 		}
 	}
 
-	if correctCount == totalPairs {
-		return true, float64(question.Points)
+	if len(selectedOptions)/2 != len(correctPairs) {
+		return false, -1
 	}
 
-	partialPoints := (float64(correctCount) / float64(totalPairs)) * float64(question.Points)
-	return false, partialPoints
+	return true, float64(question.Points)
 }
 
 func calculateExamStatistics(attempts []*entity.ExamAttempt, passingScore float64) model.ExamStatistics {
@@ -2039,6 +2069,7 @@ func (s *ExamService) createRegularQuestion(tx *gorm.DB, question *entity.Questi
 		Difficulty:   question.Difficulty,
 		Points:       question.Points,
 		Explanation:  question.Explanation,
+		ImageURL:     question.ImageURL,
 		Sequence:     question.Sequence,
 		Options:      optionResponses,
 	}, nil
@@ -2083,9 +2114,11 @@ func (s *ExamService) createMatchingQuestion(tx *gorm.DB, question *entity.Quest
 		}
 
 		matchingPairDetails = append(matchingPairDetails, model.MatchingPairDetails{
-			PairID:    pairID,
-			LeftText:  pair.LeftText,
-			RightText: pair.RightText,
+			PairID:        pairID,
+			LeftText:      pair.LeftText,
+			RightText:     pair.RightText,
+			LeftOptionID:  leftOption.OptionID,
+			RightOptionID: rightOption.OptionID,
 		})
 	}
 
@@ -2101,6 +2134,7 @@ func (s *ExamService) createMatchingQuestion(tx *gorm.DB, question *entity.Quest
 		Difficulty:    question.Difficulty,
 		Points:        question.Points,
 		Explanation:   question.Explanation,
+		ImageURL:      question.ImageURL,
 		Sequence:      question.Sequence,
 		MatchingPairs: matchingPairDetails,
 	}, nil
