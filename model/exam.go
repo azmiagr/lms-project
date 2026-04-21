@@ -130,6 +130,7 @@ type ExamQuestionView struct {
 	QuestionText string           `json:"question_text"`
 	QuestionType string           `json:"question_type"`
 	Points       int              `json:"points"`
+	ImageURL     *string          `json:"image_url"`
 	Sequence     int              `json:"sequence"`
 	Options      []ExamOptionView `json:"options"`
 }
@@ -169,6 +170,7 @@ type ExamQuestionWithAnswer struct {
 	QuestionText string           `json:"question_text"`
 	QuestionType string           `json:"question_type"`
 	Points       int              `json:"points"`
+	ImageURL     *string          `json:"image_url"`
 	Sequence     int              `json:"sequence"`
 	Options      []ExamOptionView `json:"options,omitempty"`
 	LeftOptions  []MatchingOption `json:"left_options,omitempty"`
@@ -193,6 +195,7 @@ type ExamQuestionResult struct {
 	QuestionText string    `json:"question_text"`
 	QuestionType string    `json:"question_type"`
 	Points       int       `json:"points"`
+	ImageURL     *string   `json:"image_url"`
 	IsCorrect    bool      `json:"is_correct"`
 	PointsEarned float64   `json:"points_earned"`
 }
@@ -217,6 +220,7 @@ type ExamQuestionDetailResult struct {
 	QuestionText  string                 `json:"question_text"`
 	QuestionType  string                 `json:"question_type"`
 	Points        int                    `json:"points"`
+	ImageURL      *string                `json:"image_url"`
 	PointsEarned  float64                `json:"points_earned"`
 	IsCorrect     bool                   `json:"is_correct"`
 	YourAnswer    []uuid.UUID            `json:"your_answer"`
@@ -322,6 +326,7 @@ type ExamQuestionDetailForTeacher struct {
 	QuestionType string                    `json:"question_type"`
 	Difficulty   string                    `json:"difficulty"`
 	Points       int                       `json:"points"`
+	ImageURL     *string                   `json:"image_url"`
 	Sequence     int                       `json:"sequence"`
 	Explanation  *string                   `json:"explanation"`
 	Options      []ExamOptionDetailTeacher `json:"options"`

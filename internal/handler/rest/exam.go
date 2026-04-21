@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"stuudi/entity"
 	"stuudi/model"
+	"stuudi/pkg/helper"
 	"stuudi/pkg/response"
+	"stuudi/pkg/validator"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -57,13 +59,27 @@ func (r *Rest) AddQuestionToExam(c *gin.Context) {
 		return
 	}
 
-	var param model.AddQuestionToQuizRequest
-	if err := c.ShouldBindJSON(&param); err != nil {
+	var form model.AddQuestionMultipartRequest
+	if err := c.ShouldBind(&form); err != nil {
 		response.Error(c, http.StatusBadRequest, "invalid request body", err)
 		return
 	}
 
-	result, err := r.service.Exam.AddQuestionToExam(teacherID, examID, &param)
+	file, _ := c.FormFile("image")
+	if file != nil {
+		if err := validator.ValidateImageFile(file, 1); err != nil {
+			response.Error(c, http.StatusBadRequest, "invalid request body", err)
+			return
+		}
+	}
+
+	param, err := helper.BuildAddQuestionRequestFromMultipart(form)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid request body", err)
+		return
+	}
+
+	result, err := r.service.Exam.AddQuestionToExam(teacherID, examID, file, param)
 	if err != nil {
 		response.HandleError(c, err)
 		return

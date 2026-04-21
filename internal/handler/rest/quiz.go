@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"stuudi/entity"
 	"stuudi/model"
+	"stuudi/pkg/helper"
 	"stuudi/pkg/response"
+	"stuudi/pkg/validator"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -82,13 +84,27 @@ func (r *Rest) AddQuestionToQuiz(c *gin.Context) {
 		return
 	}
 
-	var param model.AddQuestionToQuizRequest
-	if err := c.ShouldBindJSON(&param); err != nil {
+	var form model.AddQuestionMultipartRequest
+	if err := c.ShouldBind(&form); err != nil {
 		response.Error(c, http.StatusBadRequest, "invalid request body", err)
 		return
 	}
 
-	result, err := r.service.Quiz.AddQuestionToQuiz(teacherID, contentID, &param)
+	file, _ := c.FormFile("image")
+	if file != nil {
+		if err := validator.ValidateImageFile(file, 1); err != nil {
+			response.Error(c, http.StatusBadRequest, "invalid request body", err)
+			return
+		}
+	}
+
+	param, err := helper.BuildAddQuestionRequestFromMultipart(form)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid request body", err)
+		return
+	}
+
+	result, err := r.service.Quiz.AddQuestionToQuiz(teacherID, contentID, file, param)
 	if err != nil {
 		response.HandleError(c, err)
 		return
@@ -111,12 +127,27 @@ func (r *Rest) UpdateQuestion(c *gin.Context) {
 		response.Error(c, http.StatusBadRequest, "invalid question ID", err)
 		return
 	}
-	var param model.UpdateQuestionRequest
-	if err := c.ShouldBindJSON(&param); err != nil {
+	var form model.UpdateQuestionMultipartRequest
+	if err := c.ShouldBind(&form); err != nil {
 		response.Error(c, http.StatusBadRequest, "invalid request body", err)
 		return
 	}
-	result, err := r.service.Quiz.UpdateQuestion(teacherID, questionID, &param)
+
+	file, _ := c.FormFile("image")
+	if file != nil {
+		if err := validator.ValidateImageFile(file, 1); err != nil {
+			response.Error(c, http.StatusBadRequest, "invalid request body", err)
+			return
+		}
+	}
+
+	param, err := helper.BuildUpdateQuestionRequestFromMultipart(form)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "invalid request body", err)
+		return
+	}
+
+	result, err := r.service.Quiz.UpdateQuestion(teacherID, questionID, file, form.RemoveImage, param)
 	if err != nil {
 		response.HandleError(c, err)
 		return

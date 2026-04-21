@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"log"
 	"math/rand"
+	"mime/multipart"
 	"strings"
 	"stuudi/entity"
 	"stuudi/internal/repository"
 	"stuudi/model"
 	"stuudi/pkg/database/mariadb"
 	apperrors "stuudi/pkg/errors"
+	"stuudi/pkg/helper"
+	"stuudi/pkg/supabase"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,8 +23,8 @@ import (
 type IQuizService interface {
 	ConfigureQuiz(teacherID, contentID uuid.UUID, param *model.ConfigureQuizRequest) (*model.QuizConfigurationResponse, error)
 	GetQuizConfiguration(teacherID, contentID uuid.UUID) (*model.QuizConfigurationResponse, error)
-	AddQuestionToQuiz(teacherID, contentID uuid.UUID, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error)
-	UpdateQuestion(teacherID, questionID uuid.UUID, param *model.UpdateQuestionRequest) (*model.AddQuestionToQuizResponse, error)
+	AddQuestionToQuiz(teacherID, contentID uuid.UUID, file *multipart.FileHeader, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error)
+	UpdateQuestion(teacherID, questionID uuid.UUID, file *multipart.FileHeader, removeImage bool, param *model.UpdateQuestionRequest) (*model.AddQuestionToQuizResponse, error)
 	DeleteQuestion(teacherID, questionID uuid.UUID) error
 	GetQuizResults(teacherID, contentID uuid.UUID) (*model.QuizResultResponse, error)
 	StartQuiz(studentID, contentID uuid.UUID) (*model.StartQuizResponse, error)
@@ -48,9 +51,10 @@ type QuizService struct {
 	contentProgressRepo  repository.IContentProgressRepository
 	elearningUserService IELearningUserService
 	examRepo             repository.IExamRepository
+	supabase             supabase.Interface
 }
 
-func NewQuizService(quizConfigRepo repository.IQuizConfigurationRepository, contentRepo repository.IContentRepository, topicRepo repository.ITopicRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentBlockRepo repository.IContentBlockRepository, quizAttemptsRepo repository.IQuizAttemptsRepository, elearningUserRepo repository.IELearningUserRepository, quizAnswerRepo repository.IQuizAnswerRepository, contentProgressRepo repository.IContentProgressRepository, elearningUserService IELearningUserService, examRepo repository.IExamRepository) IQuizService {
+func NewQuizService(quizConfigRepo repository.IQuizConfigurationRepository, contentRepo repository.IContentRepository, topicRepo repository.ITopicRepository, courseRepo repository.ICourseRepository, questionRepo repository.IQuestionRepository, optionRepo repository.IOptionRepository, contentBlockRepo repository.IContentBlockRepository, quizAttemptsRepo repository.IQuizAttemptsRepository, elearningUserRepo repository.IELearningUserRepository, quizAnswerRepo repository.IQuizAnswerRepository, contentProgressRepo repository.IContentProgressRepository, elearningUserService IELearningUserService, examRepo repository.IExamRepository, supabase supabase.Interface) IQuizService {
 	return &QuizService{
 		db:                   mariadb.Connection,
 		quizConfigRepo:       quizConfigRepo,
@@ -66,6 +70,7 @@ func NewQuizService(quizConfigRepo repository.IQuizConfigurationRepository, cont
 		contentProgressRepo:  contentProgressRepo,
 		elearningUserService: elearningUserService,
 		examRepo:             examRepo,
+		supabase:             supabase,
 	}
 }
 
@@ -343,7 +348,7 @@ func (s *QuizService) GetQuizConfiguration(teacherID, contentID uuid.UUID) (*mod
 	}, nil
 }
 
-func (s *QuizService) AddQuestionToQuiz(teacherID, contentID uuid.UUID, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
+func (s *QuizService) AddQuestionToQuiz(teacherID, contentID uuid.UUID, file *multipart.FileHeader, param *model.AddQuestionToQuizRequest) (*model.AddQuestionToQuizResponse, error) {
 	tx := s.db.Begin()
 	defer tx.Rollback()
 
@@ -377,12 +382,25 @@ func (s *QuizService) AddQuestionToQuiz(teacherID, contentID uuid.UUID, param *m
 		return nil, apperrors.Forbidden("user is not teaching this course")
 	}
 
+	if err := helper.ValidateQuestionPayload(param.QuestionType, len(param.Options), len(param.MatchingPairs)); err != nil {
+		return nil, apperrors.BadRequest(err.Error())
+	}
+
 	sequence, err := s.questionRepo.GetNextSequence(tx, contentID)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to get next sequence")
 	}
 
 	points := getPointsFromDifficulty(param.Difficulty)
+
+	var imageURL *string
+	if file != nil {
+		uploadedURL, err := s.supabase.UploadFile(file)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to upload image")
+		}
+		imageURL = &uploadedURL
+	}
 
 	question := &entity.Question{
 		QuestionID:   uuid.New(),
@@ -393,12 +411,15 @@ func (s *QuizService) AddQuestionToQuiz(teacherID, contentID uuid.UUID, param *m
 		Difficulty:   param.Difficulty,
 		Points:       points,
 		Explanation:  param.Explanation,
-		ImageURL:     param.ImageURL,
+		ImageURL:     imageURL,
 		Sequence:     sequence,
 	}
 
 	err = s.questionRepo.CreateQuestion(tx, question)
 	if err != nil {
+		if imageURL != nil {
+			_ = s.supabase.DeleteFile(*imageURL)
+		}
 		return nil, apperrors.InternalServer("failed to create question")
 	}
 
@@ -409,7 +430,7 @@ func (s *QuizService) AddQuestionToQuiz(teacherID, contentID uuid.UUID, param *m
 	}
 }
 
-func (s *QuizService) UpdateQuestion(teacherID, questionID uuid.UUID, param *model.UpdateQuestionRequest) (*model.AddQuestionToQuizResponse, error) {
+func (s *QuizService) UpdateQuestion(teacherID, questionID uuid.UUID, file *multipart.FileHeader, removeImage bool, param *model.UpdateQuestionRequest) (*model.AddQuestionToQuizResponse, error) {
 	tx := s.db.Begin()
 	defer tx.Rollback()
 
@@ -484,16 +505,58 @@ func (s *QuizService) UpdateQuestion(teacherID, questionID uuid.UUID, param *mod
 	if param.Explanation != nil {
 		question.Explanation = param.Explanation
 	}
-	if param.ImageURL != nil {
-		question.ImageURL = param.ImageURL
+
+	effectiveQuestionType := question.QuestionType
+	if param.QuestionType != nil {
+		effectiveQuestionType = *param.QuestionType
+	}
+
+	isQuestionTypeChanged := param.QuestionType != nil && *param.QuestionType != question.QuestionType
+	hasPayloadUpdate := len(param.Options) > 0 || len(param.MatchingPairs) > 0
+
+	if isQuestionTypeChanged && !hasPayloadUpdate {
+		return nil, apperrors.BadRequest("options_json or matching_pairs_json is required when changing question type")
+	}
+
+	if hasPayloadUpdate {
+		if err := helper.ValidateQuestionPayload(effectiveQuestionType, len(param.Options), len(param.MatchingPairs)); err != nil {
+			return nil, apperrors.BadRequest(err.Error())
+		}
+	}
+
+	if file != nil {
+		newURL, err := s.supabase.UploadFile(file)
+		if err != nil {
+			return nil, apperrors.InternalServer("failed to upload image")
+		}
+
+		oldURL := question.ImageURL
+		question.ImageURL = &newURL
+
+		if oldURL != nil {
+			defer func(url string) {
+				_ = s.supabase.DeleteFile(url)
+			}(*oldURL)
+		}
+	} else if removeImage {
+		if question.ImageURL != nil {
+			oldURL := *question.ImageURL
+			question.ImageURL = nil
+			defer func(url string) {
+				_ = s.supabase.DeleteFile(url)
+			}(oldURL)
+		}
 	}
 
 	err = s.questionRepo.UpdateQuestion(tx, question)
 	if err != nil {
+		if file != nil && question.ImageURL != nil {
+			_ = s.supabase.DeleteFile(*question.ImageURL)
+		}
 		return nil, apperrors.InternalServer("failed to update question")
 	}
 
-	if len(param.Options) > 0 || len(param.MatchingPairs) > 0 {
+	if hasPayloadUpdate {
 		err = s.optionRepo.DeleteOptionsByQuestionID(tx, questionID)
 		if err != nil {
 			return nil, apperrors.InternalServer("failed to delete old options")
@@ -504,12 +567,11 @@ func (s *QuizService) UpdateQuestion(teacherID, questionID uuid.UUID, param *mod
 			QuestionType:  question.QuestionType,
 			Difficulty:    question.Difficulty,
 			Explanation:   question.Explanation,
-			ImageURL:      question.ImageURL,
 			Options:       param.Options,
 			MatchingPairs: param.MatchingPairs,
 		}
 
-		if param.QuestionType != nil && *param.QuestionType == "matching" {
+		if effectiveQuestionType == "matching" {
 			return s.createMatchingQuestion(tx, question, addParam)
 		} else {
 			return s.createRegulerQuestion(tx, question, addParam)
@@ -601,6 +663,9 @@ func (s *QuizService) DeleteQuestion(teacherID, questionID uuid.UUID) error {
 	err = tx.Commit().Error
 	if err != nil {
 		return apperrors.InternalServer("failed to commit transaction")
+	}
+	if question.ImageURL != nil {
+		_ = s.supabase.DeleteFile(*question.ImageURL)
 	}
 	return nil
 }
@@ -1488,6 +1553,7 @@ func (s *QuizService) createRegulerQuestion(tx *gorm.DB, question *entity.Questi
 		Difficulty:   question.Difficulty,
 		Points:       question.Points,
 		Explanation:  question.Explanation,
+		ImageURL:     question.ImageURL,
 		Sequence:     question.Sequence,
 		Options:      optionDetails,
 	}, nil
@@ -1532,9 +1598,11 @@ func (s *QuizService) createMatchingQuestion(tx *gorm.DB, question *entity.Quest
 		}
 
 		matchingPairDetails = append(matchingPairDetails, model.MatchingPairDetails{
-			PairID:    pairID,
-			LeftText:  pair.LeftText,
-			RightText: pair.RightText,
+			PairID:        pairID,
+			LeftText:      pair.LeftText,
+			RightText:     pair.RightText,
+			LeftOptionID:  leftOption.OptionID,
+			RightOptionID: rightOption.OptionID,
 		})
 
 	}
@@ -1551,6 +1619,7 @@ func (s *QuizService) createMatchingQuestion(tx *gorm.DB, question *entity.Quest
 		Difficulty:    question.Difficulty,
 		Points:        question.Points,
 		Explanation:   question.Explanation,
+		ImageURL:      question.ImageURL,
 		Sequence:      question.Sequence,
 		MatchingPairs: matchingPairDetails,
 	}, nil

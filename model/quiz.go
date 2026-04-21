@@ -41,6 +41,15 @@ type AddQuestionToQuizRequest struct {
 	MatchingPairs []MatchingPairRequest `json:"matching_pairs,omitempty"`
 }
 
+type AddQuestionMultipartRequest struct {
+	QuestionText      string `form:"question_text" binding:"required"`
+	QuestionType      string `form:"question_type" binding:"required,oneof=single multiple matching"`
+	Difficulty        string `form:"difficulty" binding:"required,oneof=easy medium hard"`
+	Explanation       string `form:"explanation"`
+	OptionsJSON       string `form:"options_json"`
+	MatchingPairsJSON string `form:"matching_pairs_json"`
+}
+
 type AddQuestionToQuizResponse struct {
 	QuestionID    uuid.UUID             `json:"question_id"`
 	QuestionText  string                `json:"question_text"`
@@ -67,6 +76,16 @@ type UpdateQuestionRequest struct {
 	ImageURL      *string               `json:"image_url"`
 	Options       []QuizOptionRequest   `json:"options"`
 	MatchingPairs []MatchingPairRequest `json:"matching_pairs"`
+}
+
+type UpdateQuestionMultipartRequest struct {
+	QuestionText      *string `form:"question_text"`
+	QuestionType      *string `form:"question_type" binding:"omitempty,oneof=single multiple matching"`
+	Difficulty        *string `form:"difficulty" binding:"omitempty,oneof=easy medium hard"`
+	Explanation       *string `form:"explanation"`
+	OptionsJSON       string  `form:"options_json"`
+	MatchingPairsJSON string  `form:"matching_pairs_json"`
+	RemoveImage       bool    `form:"remove_image"`
 }
 
 type QuizResultResponse struct {
