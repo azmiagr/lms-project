@@ -12,6 +12,7 @@ import (
 	"stuudi/model"
 	"stuudi/pkg/database/mariadb"
 	apperrors "stuudi/pkg/errors"
+	"stuudi/pkg/helper"
 	"stuudi/pkg/supabase"
 	"time"
 
@@ -381,6 +382,10 @@ func (s *QuizService) AddQuestionToQuiz(teacherID, contentID uuid.UUID, file *mu
 		return nil, apperrors.Forbidden("user is not teaching this course")
 	}
 
+	if err := helper.ValidateQuestionPayload(param.QuestionType, len(param.Options), len(param.MatchingPairs)); err != nil {
+		return nil, apperrors.BadRequest(err.Error())
+	}
+
 	sequence, err := s.questionRepo.GetNextSequence(tx, contentID)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to get next sequence")
@@ -501,6 +506,24 @@ func (s *QuizService) UpdateQuestion(teacherID, questionID uuid.UUID, file *mult
 		question.Explanation = param.Explanation
 	}
 
+	effectiveQuestionType := question.QuestionType
+	if param.QuestionType != nil {
+		effectiveQuestionType = *param.QuestionType
+	}
+
+	isQuestionTypeChanged := param.QuestionType != nil && *param.QuestionType != question.QuestionType
+	hasPayloadUpdate := len(param.Options) > 0 || len(param.MatchingPairs) > 0
+
+	if isQuestionTypeChanged && !hasPayloadUpdate {
+		return nil, apperrors.BadRequest("options_json or matching_pairs_json is required when changing question type")
+	}
+
+	if hasPayloadUpdate {
+		if err := helper.ValidateQuestionPayload(effectiveQuestionType, len(param.Options), len(param.MatchingPairs)); err != nil {
+			return nil, apperrors.BadRequest(err.Error())
+		}
+	}
+
 	if file != nil {
 		newURL, err := s.supabase.UploadFile(file)
 		if err != nil {
@@ -533,7 +556,7 @@ func (s *QuizService) UpdateQuestion(teacherID, questionID uuid.UUID, file *mult
 		return nil, apperrors.InternalServer("failed to update question")
 	}
 
-	if len(param.Options) > 0 || len(param.MatchingPairs) > 0 {
+	if hasPayloadUpdate {
 		err = s.optionRepo.DeleteOptionsByQuestionID(tx, questionID)
 		if err != nil {
 			return nil, apperrors.InternalServer("failed to delete old options")
@@ -548,7 +571,7 @@ func (s *QuizService) UpdateQuestion(teacherID, questionID uuid.UUID, file *mult
 			MatchingPairs: param.MatchingPairs,
 		}
 
-		if param.QuestionType != nil && *param.QuestionType == "matching" {
+		if effectiveQuestionType == "matching" {
 			return s.createMatchingQuestion(tx, question, addParam)
 		} else {
 			return s.createRegulerQuestion(tx, question, addParam)

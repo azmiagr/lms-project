@@ -9,6 +9,7 @@ import (
 	"stuudi/model"
 	"stuudi/pkg/database/mariadb"
 	apperrors "stuudi/pkg/errors"
+	"stuudi/pkg/helper"
 	"stuudi/pkg/supabase"
 	"time"
 
@@ -196,6 +197,10 @@ func (s *ExamService) AddQuestionToExam(teacherID, examID uuid.UUID, file *multi
 		return nil, apperrors.BadRequest("invalid question type")
 	}
 
+	if err := helper.ValidateQuestionPayload(param.QuestionType, len(param.Options), len(param.MatchingPairs)); err != nil {
+		return nil, apperrors.BadRequest(err.Error())
+	}
+
 	points := calculatePoints(param.Difficulty)
 
 	existingQuestions, _ := s.questionRepo.GetQuestionByExamID(tx, examID)
@@ -356,6 +361,18 @@ func (s *ExamService) DeleteExam(teacherID, examID uuid.UUID) error {
 		return apperrors.Forbidden("user is not teaching this course")
 	}
 
+	questions, err := s.questionRepo.GetQuestionByExamID(tx, examID)
+	if err != nil {
+		return apperrors.InternalServer("failed to get questions")
+	}
+
+	fileURLs := make([]string, 0)
+	for _, question := range questions {
+		if question.ImageURL != nil {
+			fileURLs = append(fileURLs, *question.ImageURL)
+		}
+	}
+
 	err = s.examRepo.DeleteExam(tx, examID)
 	if err != nil {
 		return apperrors.InternalServer("failed to delete exam")
@@ -364,6 +381,10 @@ func (s *ExamService) DeleteExam(teacherID, examID uuid.UUID) error {
 	err = tx.Commit().Error
 	if err != nil {
 		return apperrors.InternalServer("failed to commit transaction")
+	}
+
+	if len(fileURLs) > 0 {
+		_ = s.supabase.DeleteMultipleFiles(fileURLs)
 	}
 
 	return nil

@@ -2,6 +2,7 @@ package helper
 
 import (
 	"encoding/json"
+	"fmt"
 	"stuudi/model"
 )
 
@@ -28,6 +29,10 @@ func BuildAddQuestionRequestFromMultipart(form model.AddQuestionMultipartRequest
 		}
 	}
 
+	if err := ValidateQuestionPayload(req.QuestionType, len(req.Options), len(req.MatchingPairs)); err != nil {
+		return nil, err
+	}
+
 	return req, nil
 }
 
@@ -52,4 +57,25 @@ func BuildUpdateQuestionRequestFromMultipart(form model.UpdateQuestionMultipartR
 	}
 
 	return req, nil
+}
+
+func ValidateQuestionPayload(questionType string, optionCount, matchingPairCount int) error {
+	switch questionType {
+	case "single", "multiple":
+		if matchingPairCount > 0 {
+			return fmt.Errorf("matching_pairs_json is only allowed for matching questions")
+		}
+		if optionCount == 0 {
+			return fmt.Errorf("options_json is required for %s questions", questionType)
+		}
+	case "matching":
+		if optionCount > 0 {
+			return fmt.Errorf("options_json is only allowed for single or multiple questions")
+		}
+		if matchingPairCount == 0 {
+			return fmt.Errorf("matching_pairs_json is required for matching questions")
+		}
+	}
+
+	return nil
 }
