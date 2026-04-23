@@ -8,6 +8,7 @@ import (
 	"stuudi/model"
 	"stuudi/pkg/database/mariadb"
 	apperrors "stuudi/pkg/errors"
+	"stuudi/pkg/helper"
 	"stuudi/pkg/supabase"
 	"time"
 
@@ -305,7 +306,7 @@ func (s *ContentService) AddQuizBlock(teacherID, contentID uuid.UUID, param *mod
 		return nil, apperrors.InternalServer("failed to create content block")
 	}
 
-	points := getPointsFromDifficulty(param.Difficulty)
+	points := helper.GetQuestionPoints(param.Difficulty)
 
 	question := &entity.Question{
 		QuestionID:   uuid.New(),
@@ -1008,7 +1009,7 @@ func (s *ContentService) AddQuestionToQuizBlock(teacherID, blockID uuid.UUID, pa
 		}
 	}
 
-	points := getPointsFromDifficulty(param.Difficulty)
+	points := helper.GetQuestionPoints(param.Difficulty)
 
 	question := &entity.Question{
 		QuestionID:   uuid.New(),
@@ -1601,17 +1602,4 @@ func (s *ContentService) GetContentDetailsForTeacher(contentID, teacherID uuid.U
 		QuizConfig:  quizConfig,
 	}, nil
 
-}
-
-func getPointsFromDifficulty(difficulty string) int {
-	switch difficulty {
-	case "easy":
-		return 1
-	case "medium":
-		return 2
-	case "hard":
-		return 3
-	default:
-		return 1
-	}
 }

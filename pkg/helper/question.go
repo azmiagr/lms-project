@@ -3,8 +3,23 @@ package helper
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"stuudi/model"
 )
+
+var questionPointsByDifficulty = map[string]int{
+	"easy":   4,
+	"medium": 4,
+	"hard":   4,
+}
+
+func GetQuestionPoints(difficulty string) int {
+	if points, exists := questionPointsByDifficulty[strings.ToLower(difficulty)]; exists {
+		return points
+	}
+
+	return 4
+}
 
 func BuildAddQuestionRequestFromMultipart(form model.AddQuestionMultipartRequest) (*model.AddQuestionToQuizRequest, error) {
 	req := &model.AddQuestionToQuizRequest{
