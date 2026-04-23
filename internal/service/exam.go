@@ -643,6 +643,7 @@ func (s *ExamService) StartExamAttempt(studentID, examID uuid.UUID) (*model.Star
 		AttemptID:       attemptID,
 		ExamID:          examID,
 		ElearningUserID: studentID,
+		TotalQuestion:   len(selectedQuestions),
 		StartedAt:       startedAt,
 		Score:           nil,
 		SubmittedAt:     nil,
@@ -651,6 +652,12 @@ func (s *ExamService) StartExamAttempt(studentID, examID uuid.UUID) (*model.Star
 	err = s.examRepo.CreateExamAttempt(tx, attempt)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to create attempt")
+	}
+
+	attemptQuestions := buildAttemptQuestions(attemptID, selectedQuestions)
+	err = s.examAttemptRepo.CreateAttemptQuestions(tx, attemptQuestions)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to create attempt questions")
 	}
 
 	err = tx.Commit().Error
@@ -736,6 +743,14 @@ func (s *ExamService) SubmitExamAnswer(studentID, attemptID uuid.UUID, param *mo
 		return nil, apperrors.BadRequest("question does not belong to this exam")
 	}
 
+	attemptQuestions, err := s.getQuestionsForAttempt(tx, attempt)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get attempt questions")
+	}
+	if !containsQuestion(attemptQuestions, param.QuestionID) {
+		return nil, apperrors.BadRequest("question does not belong to this attempt")
+	}
+
 	var selectedOptionsJSON *string
 	if len(param.SelectedOptionID) > 0 {
 		jsonBytes, _ := json.Marshal(param.SelectedOptionID)
@@ -809,7 +824,7 @@ func (s *ExamService) ResumeExam(studentID uuid.UUID, examID uuid.UUID) (*model.
 		return nil, apperrors.InternalServer("failed to get attempt")
 	}
 
-	questions, err := s.questionRepo.GetQuestionByExamID(tx, examID)
+	questions, err := s.getQuestionsForAttempt(tx, attempt)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to get questions")
 	}
@@ -948,7 +963,7 @@ func (s *ExamService) SubmitExamFinal(studentID, attemptID uuid.UUID) (*model.Su
 		return nil, apperrors.InternalServer("failed to get exam")
 	}
 
-	questions, err := s.questionRepo.GetQuestionByExamID(tx, attempt.ExamID)
+	questions, err := s.getQuestionsForAttempt(tx, attempt)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to get questions")
 	}
@@ -1063,7 +1078,7 @@ func (s *ExamService) ViewExamResult(studentID, attemptID uuid.UUID) (*model.Vie
 		return nil, apperrors.InternalServer("failed to get exam")
 	}
 
-	questions, err := s.questionRepo.GetQuestionByExamID(tx, attempt.ExamID)
+	questions, err := s.getQuestionsForAttempt(tx, attempt)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to get questions")
 	}
@@ -1843,6 +1858,17 @@ func (s *ExamService) ClearAnswerExam(studentID, attemptID uuid.UUID, questionID
 		}
 		return nil, apperrors.InternalServer("failed to get question")
 	}
+	if question.ExamID == nil || *question.ExamID != attempt.ExamID {
+		return nil, apperrors.BadRequest("question does not belong to this exam")
+	}
+
+	attemptQuestions, err := s.getQuestionsForAttempt(tx, attempt)
+	if err != nil {
+		return nil, apperrors.InternalServer("failed to get attempt questions")
+	}
+	if !containsQuestion(attemptQuestions, questionID) {
+		return nil, apperrors.BadRequest("question does not belong to this attempt")
+	}
 
 	err = s.examAnswerRepo.ClearAnswer(tx, attempt.AttemptID, question.QuestionID)
 	if err != nil {
@@ -2187,6 +2213,65 @@ func (s *ExamService) selectExamQuestions(allQuestions []*entity.Question, exam 
 	}
 
 	return selectedQuestions
+}
+
+func (s *ExamService) getQuestionsForAttempt(tx *gorm.DB, attempt *entity.ExamAttempt) ([]*entity.Question, error) {
+	attemptQuestions, err := s.examAttemptRepo.GetAttemptQuestionsByAttemptID(tx, attempt.AttemptID)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(attemptQuestions) > 0 {
+		questions := make([]*entity.Question, 0, len(attemptQuestions))
+		for _, attemptQuestion := range attemptQuestions {
+			question, err := s.questionRepo.GetQuestion(tx, model.QuestionParam{
+				QuestionID: attemptQuestion.QuestionID,
+			})
+			if err != nil {
+				return nil, err
+			}
+
+			questions = append(questions, question)
+		}
+
+		return questions, nil
+	}
+
+	allQuestions, err := s.questionRepo.GetQuestionByExamID(tx, attempt.ExamID)
+	if err != nil {
+		return nil, err
+	}
+
+	totalQuestions := attempt.TotalQuestion
+	if totalQuestions <= 0 || totalQuestions > len(allQuestions) {
+		totalQuestions = len(allQuestions)
+	}
+
+	return allQuestions[:totalQuestions], nil
+}
+
+func buildAttemptQuestions(attemptID uuid.UUID, questions []*entity.Question) []*entity.AttemptQuestion {
+	attemptQuestions := make([]*entity.AttemptQuestion, 0, len(questions))
+	for _, question := range questions {
+		attemptQuestions = append(attemptQuestions, &entity.AttemptQuestion{
+			AttemptQuestionID: uuid.New(),
+			AttemptID:         attemptID,
+			QuestionID:        question.QuestionID,
+			Sequence:          len(attemptQuestions) + 1,
+		})
+	}
+
+	return attemptQuestions
+}
+
+func containsQuestion(questions []*entity.Question, questionID uuid.UUID) bool {
+	for _, question := range questions {
+		if question.QuestionID == questionID {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (s *ExamService) generateExamCode(tx *gorm.DB) (string, error) {
