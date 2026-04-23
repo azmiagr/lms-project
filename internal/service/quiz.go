@@ -391,7 +391,7 @@ func (s *QuizService) AddQuestionToQuiz(teacherID, contentID uuid.UUID, file *mu
 		return nil, apperrors.InternalServer("failed to get next sequence")
 	}
 
-	points := getPointsFromDifficulty(param.Difficulty)
+	points := helper.GetQuestionPoints(param.Difficulty)
 
 	var imageURL *string
 	if file != nil {
@@ -500,7 +500,7 @@ func (s *QuizService) UpdateQuestion(teacherID, questionID uuid.UUID, file *mult
 	}
 	if param.Difficulty != nil {
 		question.Difficulty = *param.Difficulty
-		question.Points = getPointsFromDifficulty(*param.Difficulty)
+		question.Points = helper.GetQuestionPoints(*param.Difficulty)
 	}
 	if param.Explanation != nil {
 		question.Explanation = param.Explanation

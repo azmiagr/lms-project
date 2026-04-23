@@ -201,7 +201,7 @@ func (s *ExamService) AddQuestionToExam(teacherID, examID uuid.UUID, file *multi
 		return nil, apperrors.BadRequest(err.Error())
 	}
 
-	points := calculatePoints(param.Difficulty)
+	points := helper.GetQuestionPoints(param.Difficulty)
 
 	existingQuestions, _ := s.questionRepo.GetQuestionByExamID(tx, examID)
 	sequence := len(existingQuestions) + 1
@@ -2159,19 +2159,6 @@ func (s *ExamService) createMatchingQuestion(tx *gorm.DB, question *entity.Quest
 		Sequence:      question.Sequence,
 		MatchingPairs: matchingPairDetails,
 	}, nil
-}
-
-func calculatePoints(difficulty string) int {
-	switch difficulty {
-	case "easy":
-		return 1
-	case "medium":
-		return 2
-	case "hard":
-		return 3
-	default:
-		return 1
-	}
 }
 
 func (s *ExamService) selectExamQuestions(allQuestions []*entity.Question, exam *entity.Exam) []*entity.Question {
