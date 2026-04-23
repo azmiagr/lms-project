@@ -21,6 +21,7 @@ type Question struct {
 	CreatedAt    time.Time  `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt    time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
 
-	Options []Option     `json:"options" gorm:"foreignKey:QuestionID;constraint:onDelete:CASCADE"`
-	Answers []QuizAnswer `json:"answers" gorm:"foreignKey:QuestionID;constraint:onDelete:CASCADE"`
+	Options          []Option          `json:"options" gorm:"foreignKey:QuestionID;constraint:onDelete:CASCADE"`
+	Answers          []QuizAnswer      `json:"answers" gorm:"foreignKey:QuestionID;constraint:onDelete:CASCADE"`
+	AttemptQuestions []AttemptQuestion `json:"attempt_questions" gorm:"foreignKey:QuestionID;constraint:onDelete:CASCADE"`
 }

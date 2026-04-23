@@ -24,6 +24,7 @@ type ExamAttempt struct {
 	CreatedAt              time.Time  `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt              time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
 
-	Answers     []ExamAnswer `json:"answers" gorm:"foreignKey:AttemptID;constraint:onDelete:CASCADE"`
-	TabSwitches []TabSwitch  `json:"tab_switches" gorm:"foreignKey:AttemptID;constraint:onDelete:CASCADE"`
+	Answers          []ExamAnswer      `json:"answers" gorm:"foreignKey:AttemptID;constraint:onDelete:CASCADE"`
+	TabSwitches      []TabSwitch       `json:"tab_switches" gorm:"foreignKey:AttemptID;constraint:onDelete:CASCADE"`
+	AttemptQuestions []AttemptQuestion `json:"attempt_questions" gorm:"foreignKey:AttemptID;constraint:onDelete:CASCADE"`
 }
