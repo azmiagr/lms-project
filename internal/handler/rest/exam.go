@@ -373,7 +373,13 @@ func (r *Rest) GetExamDashboard(c *gin.Context) {
 		return
 	}
 
-	result, err := r.service.Exam.GetExamDashboard(examID)
+	limit, err := helper.ParseLeaderboardLimit(c.Query("limit"))
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	result, err := r.service.Exam.GetExamDashboard(examID, limit)
 	if err != nil {
 		response.HandleError(c, err)
 		return
