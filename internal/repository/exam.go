@@ -27,7 +27,7 @@ type IExamRepository interface {
 	GetUserExamAttempts(tx *gorm.DB, userID uuid.UUID) ([]*entity.ExamAttempt, error)
 	DisqualifyExamAttempt(tx *gorm.DB, attemptID uuid.UUID, reason string) error
 	GetExamDashboardMetrics(tx *gorm.DB, examID uuid.UUID) (int64, int64, int64, error)
-	GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*model.LeaderboardItem, error)
+	GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID, limit int) ([]*model.LeaderboardItem, error)
 	GetUpcomingExam(tx *gorm.DB) ([]*entity.Exam, error)
 	GetCourseExam(tx *gorm.DB, courseID uuid.UUID) ([]*entity.Exam, error)
 	GetAllExams(tx *gorm.DB) ([]*entity.Exam, error)
@@ -230,7 +230,7 @@ func (r *ExamRepository) GetExamDashboardMetrics(tx *gorm.DB, examID uuid.UUID) 
 	return totalParticipants, disqualified, cheatingReports, nil
 }
 
-func (r *ExamRepository) GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*model.LeaderboardItem, error) {
+func (r *ExamRepository) GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID, limit int) ([]*model.LeaderboardItem, error) {
 	var items []*model.LeaderboardItem
 	type QueryResult struct {
 		TeamName        string
@@ -242,7 +242,7 @@ func (r *ExamRepository) GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*m
 	}
 
 	var results []QueryResult
-	err := tx.Table("exam_attempts as ea").
+	query := tx.Table("exam_attempts as ea").
 		Select("t.name as team_name, MAX(ea.score) as max_score, MIN(TIMESTAMPDIFF(SECOND, ea.started_at, ea.submitted_at)) as duration_seconds, COUNT(ts.tab_switch_id) as total_violence, s.name as school_name, MAX(ea.is_disqualified) as is_disqualified").
 		Joins("LEFT JOIN tab_switches ts ON ea.attempt_id = ts.attempt_id").
 		Joins("JOIN e_learning_users u ON ea.elearning_user_id = u.elearning_user_id").
@@ -251,9 +251,13 @@ func (r *ExamRepository) GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*m
 		Where("ea.exam_id = ?", examID).
 		Where("ea.submitted_at IS NOT NULL").
 		Group("t.team_id, s.name, t.name").
-		Order("max_score DESC, duration_seconds ASC, total_violence ASC").
-		Limit(30).
-		Scan(&results).Error
+		Order("max_score DESC, duration_seconds ASC, total_violence ASC")
+
+	if limit > 0 {
+		query = query.Limit(limit)
+	}
+
+	err := query.Scan(&results).Error
 	if err != nil {
 		return nil, err
 	}

@@ -31,7 +31,7 @@ type IExamService interface {
 	ViewExamResult(studentID, attemptID uuid.UUID) (*model.ViewExamResultResponse, error)
 	GetMyExamAttempts(studentID uuid.UUID) (*model.GetMyExamAttemptsResponse, error)
 	RecordTabSwitch(studentID, attemptID uuid.UUID) (*model.RecordTabSwitchResponse, error)
-	GetExamDashboard(examID uuid.UUID) (*model.AdminExamDashboardResponse, error)
+	GetExamDashboard(examID uuid.UUID, limit int) (*model.AdminExamDashboardResponse, error)
 	GetUpcomingExam() (*model.UpcomingExamResponse, error)
 	GetCourseExam(teacherID, courseID uuid.UUID) ([]*model.GetCourseExamResponse, error)
 	GetExamDetailsForTeacher(teacherID, examID uuid.UUID) (*model.GetExamDetailsTeacherResponse, error)
@@ -1359,7 +1359,7 @@ func (s *ExamService) RecordTabSwitch(userID, attemptID uuid.UUID) (*model.Recor
 	}, nil
 }
 
-func (s *ExamService) GetExamDashboard(examID uuid.UUID) (*model.AdminExamDashboardResponse, error) {
+func (s *ExamService) GetExamDashboard(examID uuid.UUID, limit int) (*model.AdminExamDashboardResponse, error) {
 	tx := s.db.Begin()
 	defer tx.Rollback()
 
@@ -1375,7 +1375,7 @@ func (s *ExamService) GetExamDashboard(examID uuid.UUID) (*model.AdminExamDashbo
 		return nil, apperrors.InternalServer("failed to get dashboard metrics")
 	}
 
-	leaderboard, err := s.examRepo.GetExamLeaderboard(tx, examID)
+	leaderboard, err := s.examRepo.GetExamLeaderboard(tx, examID, limit)
 	if err != nil {
 		return nil, apperrors.InternalServer("failed to get leaderboard")
 	}
