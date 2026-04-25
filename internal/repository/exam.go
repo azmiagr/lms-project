@@ -252,7 +252,7 @@ func (r *ExamRepository) GetExamLeaderboard(tx *gorm.DB, examID uuid.UUID) ([]*m
 		Where("ea.submitted_at IS NOT NULL").
 		Group("t.team_id, s.name, t.name").
 		Order("max_score DESC, duration_seconds ASC, total_violence ASC").
-		Limit(10).
+		Limit(30).
 		Scan(&results).Error
 	if err != nil {
 		return nil, err
