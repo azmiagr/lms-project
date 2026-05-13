@@ -1,12 +1,12 @@
 # lms-project
 
-Stuudi adalah backend REST API untuk platform e-learning. Project ini menangani registrasi dan login pengguna, pengelolaan kelas/course, topic, materi, quiz, exam, progress belajar, catatan siswa, notifikasi, tim, dan laporan hasil belajar.
+lms-project adalah backend REST API untuk platform e-learning. Project ini menangani registrasi dan login pengguna, pengelolaan kelas/course, topic, materi, quiz, exam, progress belajar, catatan siswa, notifikasi, tim, dan laporan hasil belajar.
 
 Aplikasi ditulis dengan Go, menggunakan Gin sebagai HTTP framework, GORM sebagai ORM, MariaDB/MySQL sebagai database, JWT untuk autentikasi, Supabase Storage untuk file, SMTP untuk OTP email, dan cron job untuk reminder exam.
 
 ## Gambaran Singkat
 
-Secara garis besar, Stuudi menyediakan API untuk dua peran utama:
+Secara garis besar, lms-project menyediakan API untuk dua peran utama:
 
 - Teacher: membuat course, topic, content, quiz, exam, menambah peserta, melihat hasil quiz/exam, melihat dashboard exam, dan mengelola peserta.
 - Student: daftar/login, melihat course, enroll, membaca materi, mengerjakan quiz/exam, melihat progress, mencatat note, dan menerima notifikasi.
@@ -380,7 +380,7 @@ DB_USER=root
 DB_PASSWORD=password
 DB_HOST=localhost
 DB_PORT=3306
-DB_NAME=stuudi
+DB_NAME=lms-project
 
 JWT_SECRET_KEY=change-me
 JWT_EXP_TIME=24
@@ -420,14 +420,14 @@ go run ./cmd/app
 Build binary:
 
 ```bash
-go build -o stuudi ./cmd/app
+go build -o lms-project ./cmd/app
 ```
 
 Jalankan dengan Docker:
 
 ```bash
-docker build -t stuudi .
-docker run --env-file .env -p 8080:8080 stuudi
+docker build -t lms-project .
+docker run --env-file .env -p 8080:8080 lms-project
 ```
 
 ## Alur Request Umum
