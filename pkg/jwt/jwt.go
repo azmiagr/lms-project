@@ -2,10 +2,10 @@ package jwt
 
 import (
 	"errors"
+	"github.com/azmiagr/lms-project/entity"
 	"log"
 	"os"
 	"strconv"
-	"stuudi/entity"
 	"time"
 
 	"github.com/gin-gonic/gin"

@@ -1,16 +1,16 @@
 package service
 
 import (
-	"stuudi/entity"
-	"stuudi/internal/repository"
-	"stuudi/model"
-	"stuudi/pkg/bcrypt"
-	"stuudi/pkg/database/mariadb"
-	"stuudi/pkg/jwt"
-	"stuudi/pkg/mail"
+	"github.com/azmiagr/lms-project/entity"
+	"github.com/azmiagr/lms-project/internal/repository"
+	"github.com/azmiagr/lms-project/model"
+	"github.com/azmiagr/lms-project/pkg/bcrypt"
+	"github.com/azmiagr/lms-project/pkg/database/mariadb"
+	"github.com/azmiagr/lms-project/pkg/jwt"
+	"github.com/azmiagr/lms-project/pkg/mail"
 	"time"
 
-	apperrors "stuudi/pkg/errors"
+	apperrors "github.com/azmiagr/lms-project/pkg/errors"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"

@@ -1,8 +1,8 @@
 package repository
 
 import (
-	"stuudi/entity"
-	"stuudi/model"
+	"github.com/azmiagr/lms-project/entity"
+	"github.com/azmiagr/lms-project/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"

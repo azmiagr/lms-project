@@ -2,11 +2,11 @@ package rest
 
 import (
 	"fmt"
+	"github.com/azmiagr/lms-project/entity"
+	"github.com/azmiagr/lms-project/model"
+	"github.com/azmiagr/lms-project/pkg/response"
 	"net/http"
 	"strings"
-	"stuudi/entity"
-	"stuudi/model"
-	"stuudi/pkg/response"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"

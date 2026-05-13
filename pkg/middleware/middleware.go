@@ -1,9 +1,9 @@
 package middleware
 
 import (
-	"stuudi/internal/repository"
-	"stuudi/internal/service"
-	"stuudi/pkg/jwt"
+	"github.com/azmiagr/lms-project/internal/repository"
+	"github.com/azmiagr/lms-project/internal/service"
+	"github.com/azmiagr/lms-project/pkg/jwt"
 
 	"github.com/gin-gonic/gin"
 )

@@ -3,8 +3,8 @@ package helper
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/azmiagr/lms-project/model"
 	"strings"
-	"stuudi/model"
 )
 
 var questionPointsByDifficulty = map[string]int{

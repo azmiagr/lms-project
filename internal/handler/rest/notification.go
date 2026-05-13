@@ -1,10 +1,10 @@
 package rest
 
 import (
+	"github.com/azmiagr/lms-project/entity"
+	"github.com/azmiagr/lms-project/pkg/response"
 	"net/http"
 	"strconv"
-	"stuudi/entity"
-	"stuudi/pkg/response"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"

@@ -1,9 +1,9 @@
 package rest
 
 import (
+	"github.com/azmiagr/lms-project/model"
+	"github.com/azmiagr/lms-project/pkg/response"
 	"net/http"
-	"stuudi/model"
-	"stuudi/pkg/response"
 
 	"github.com/gin-gonic/gin"
 )

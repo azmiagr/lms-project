@@ -1,12 +1,12 @@
 package service
 
 import (
+	"github.com/azmiagr/lms-project/entity"
+	"github.com/azmiagr/lms-project/internal/repository"
+	"github.com/azmiagr/lms-project/model"
+	"github.com/azmiagr/lms-project/pkg/database/mariadb"
+	apperrors "github.com/azmiagr/lms-project/pkg/errors"
 	"strings"
-	"stuudi/entity"
-	"stuudi/internal/repository"
-	"stuudi/model"
-	"stuudi/pkg/database/mariadb"
-	apperrors "stuudi/pkg/errors"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"

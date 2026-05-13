@@ -2,9 +2,9 @@ package rest
 
 import (
 	"fmt"
+	"github.com/azmiagr/lms-project/internal/service"
+	"github.com/azmiagr/lms-project/pkg/middleware"
 	"os"
-	"stuudi/internal/service"
-	"stuudi/pkg/middleware"
 
 	"github.com/gin-gonic/gin"
 )

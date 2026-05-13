@@ -3,7 +3,7 @@ package repository
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"stuudi/entity"
+	"github.com/azmiagr/lms-project/entity"
 	"time"
 
 	"github.com/google/uuid"

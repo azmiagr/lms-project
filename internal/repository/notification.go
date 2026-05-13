@@ -2,7 +2,7 @@ package repository
 
 import (
 	"fmt"
-	"stuudi/entity"
+	"github.com/azmiagr/lms-project/entity"
 	"time"
 
 	"github.com/google/uuid"

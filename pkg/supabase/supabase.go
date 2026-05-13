@@ -2,10 +2,10 @@ package supabase
 
 import (
 	"fmt"
+	"github.com/azmiagr/lms-project/model"
 	"mime/multipart"
 	"os"
 	"path/filepath"
-	"stuudi/model"
 
 	"github.com/google/uuid"
 	storage_go "github.com/supabase-community/storage-go"

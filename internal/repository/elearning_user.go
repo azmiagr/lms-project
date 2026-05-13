@@ -2,9 +2,9 @@ package repository
 
 import (
 	"fmt"
-	"stuudi/entity"
-	"stuudi/model"
-	"stuudi/pkg/constant"
+	"github.com/azmiagr/lms-project/entity"
+	"github.com/azmiagr/lms-project/model"
+	"github.com/azmiagr/lms-project/pkg/constant"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"

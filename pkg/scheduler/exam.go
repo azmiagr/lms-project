@@ -1,10 +1,10 @@
 package scheduler
 
 import (
+	"github.com/azmiagr/lms-project/entity"
+	"github.com/azmiagr/lms-project/internal/repository"
+	"github.com/azmiagr/lms-project/internal/service"
 	"log"
-	"stuudi/entity"
-	"stuudi/internal/repository"
-	"stuudi/internal/service"
 	"time"
 
 	"github.com/robfig/cron/v3"

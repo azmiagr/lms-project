@@ -1,12 +1,12 @@
 package middleware
 
 import (
+	"github.com/azmiagr/lms-project/internal/repository"
+	"github.com/azmiagr/lms-project/model"
+	"github.com/azmiagr/lms-project/pkg/database/mariadb"
+	"github.com/azmiagr/lms-project/pkg/response"
 	"net/http"
 	"strings"
-	"stuudi/internal/repository"
-	"stuudi/model"
-	"stuudi/pkg/database/mariadb"
-	"stuudi/pkg/response"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"

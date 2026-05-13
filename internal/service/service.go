@@ -1,10 +1,10 @@
 package service
 
 import (
-	"stuudi/internal/repository"
-	"stuudi/pkg/bcrypt"
-	"stuudi/pkg/jwt"
-	"stuudi/pkg/supabase"
+	"github.com/azmiagr/lms-project/internal/repository"
+	"github.com/azmiagr/lms-project/pkg/bcrypt"
+	"github.com/azmiagr/lms-project/pkg/jwt"
+	"github.com/azmiagr/lms-project/pkg/supabase"
 )
 
 type Service struct {

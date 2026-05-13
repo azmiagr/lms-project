@@ -1,8 +1,8 @@
 package response
 
 import (
+	"github.com/azmiagr/lms-project/pkg/errors"
 	"net/http"
-	"stuudi/pkg/errors"
 
 	"github.com/gin-gonic/gin"
 )

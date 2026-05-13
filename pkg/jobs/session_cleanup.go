@@ -1,9 +1,9 @@
 package jobs
 
 import (
+	"github.com/azmiagr/lms-project/internal/repository"
+	"github.com/azmiagr/lms-project/pkg/database/mariadb"
 	"log"
-	"stuudi/internal/repository"
-	"stuudi/pkg/database/mariadb"
 	"time"
 )
 

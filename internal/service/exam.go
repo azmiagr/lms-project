@@ -2,15 +2,15 @@ package service
 
 import (
 	"encoding/json"
+	"github.com/azmiagr/lms-project/entity"
+	"github.com/azmiagr/lms-project/internal/repository"
+	"github.com/azmiagr/lms-project/model"
+	"github.com/azmiagr/lms-project/pkg/database/mariadb"
+	apperrors "github.com/azmiagr/lms-project/pkg/errors"
+	"github.com/azmiagr/lms-project/pkg/helper"
+	"github.com/azmiagr/lms-project/pkg/supabase"
 	"math/rand"
 	"mime/multipart"
-	"stuudi/entity"
-	"stuudi/internal/repository"
-	"stuudi/model"
-	"stuudi/pkg/database/mariadb"
-	apperrors "stuudi/pkg/errors"
-	"stuudi/pkg/helper"
-	"stuudi/pkg/supabase"
 	"time"
 
 	"github.com/google/uuid"

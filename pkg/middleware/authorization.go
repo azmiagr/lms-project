@@ -1,11 +1,11 @@
 package middleware
 
 import (
+	"github.com/azmiagr/lms-project/pkg/constant"
+	"github.com/azmiagr/lms-project/pkg/response"
 	"net/http"
 	"slices"
 	"strings"
-	"stuudi/pkg/constant"
-	"stuudi/pkg/response"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"

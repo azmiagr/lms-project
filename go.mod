@@ -1,4 +1,4 @@
-module stuudi
+module github.com/azmiagr/lms-project
 
 go 1.24.1
 

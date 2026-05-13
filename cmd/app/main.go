@@ -1,18 +1,18 @@
 package main
 
 import (
+	"github.com/azmiagr/lms-project/internal/handler/rest"
+	"github.com/azmiagr/lms-project/internal/repository"
+	"github.com/azmiagr/lms-project/internal/service"
+	"github.com/azmiagr/lms-project/pkg/bcrypt"
+	"github.com/azmiagr/lms-project/pkg/config"
+	"github.com/azmiagr/lms-project/pkg/database/mariadb"
+	"github.com/azmiagr/lms-project/pkg/jobs"
+	"github.com/azmiagr/lms-project/pkg/jwt"
+	"github.com/azmiagr/lms-project/pkg/middleware"
+	"github.com/azmiagr/lms-project/pkg/scheduler"
+	"github.com/azmiagr/lms-project/pkg/supabase"
 	"log"
-	"stuudi/internal/handler/rest"
-	"stuudi/internal/repository"
-	"stuudi/internal/service"
-	"stuudi/pkg/bcrypt"
-	"stuudi/pkg/config"
-	"stuudi/pkg/database/mariadb"
-	"stuudi/pkg/jobs"
-	"stuudi/pkg/jwt"
-	"stuudi/pkg/middleware"
-	"stuudi/pkg/scheduler"
-	"stuudi/pkg/supabase"
 )
 
 func main() {

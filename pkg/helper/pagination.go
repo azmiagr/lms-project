@@ -3,7 +3,7 @@ package helper
 import (
 	"strconv"
 
-	apperrors "stuudi/pkg/errors"
+	apperrors "github.com/azmiagr/lms-project/pkg/errors"
 )
 
 func ParseLeaderboardLimit(raw string) (int, error) {

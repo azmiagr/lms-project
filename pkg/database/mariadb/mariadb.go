@@ -1,7 +1,7 @@
 package mariadb
 
 import (
-	"stuudi/pkg/config"
+	"github.com/azmiagr/lms-project/pkg/config"
 
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"

@@ -1,7 +1,7 @@
 package mariadb
 
 import (
-	"stuudi/entity"
+	"github.com/azmiagr/lms-project/entity"
 
 	"gorm.io/gorm"
 )

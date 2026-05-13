@@ -1,11 +1,11 @@
 package rest
 
 import (
+	"github.com/azmiagr/lms-project/entity"
+	"github.com/azmiagr/lms-project/model"
+	"github.com/azmiagr/lms-project/pkg/response"
+	"github.com/azmiagr/lms-project/pkg/validator"
 	"net/http"
-	"stuudi/entity"
-	"stuudi/model"
-	"stuudi/pkg/response"
-	"stuudi/pkg/validator"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
