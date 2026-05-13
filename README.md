@@ -1,4 +1,4 @@
-# Stuudi
+# lms-project
 
 Stuudi adalah backend REST API untuk platform e-learning. Project ini menangani registrasi dan login pengguna, pengelolaan kelas/course, topic, materi, quiz, exam, progress belajar, catatan siswa, notifikasi, tim, dan laporan hasil belajar.
 
